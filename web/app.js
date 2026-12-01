@@ -521,9 +521,12 @@ function drawCityPick() {
   $("#live-map").hidden = CITY[city]?.live === false; // no bus positions to show
   // Each city's exact line from feeds.json (Calgary's: licence v2.1, read 2026-11-10), shown only where that city is served.
   const more = cities.filter((c) => c !== "yeg"), ags = [...new Set(cities.map(agency))]; // BC Transit runs about 35 towns: named once
-  const credit = more.length ? `Contains information licensed under the Open Government Licence \u2013 City of Edmonton. ${[...new Set(more.map((c) => CITY[c].credit))].join(" ")} `
-    + `Not an official app of ${ags.slice(0, -1).join(", ")} or ${ags.at(-1)}.` : "";
-  for (const id of ["#credit", "#legal"]) if (credit) $(id).firstChild.textContent = credit;
+  if (!more.length) return; // Edmonton only: the page already carries its line
+  const lines = ["Contains information licensed under the Open Government Licence \u2013 City of Edmonton.", ...new Set(more.map((c) => CITY[c].credit))];
+  for (const el of document.querySelectorAll(".sources")) { // the footer's and Settings': every licence line whole, one per row, behind the "Data sources" tap
+    el.querySelector("ul").replaceChildren(...lines.map((t) => Object.assign(document.createElement("li"), { textContent: t })));
+    el.querySelector("p").textContent = `Not an official app of ${ags.slice(0, -1).join(", ")} or ${ags.at(-1)}.`;
+  }
 }
 function setCity(c, quiet = false) {
   if (c === city || !cities.includes(c)) return;
@@ -1371,4 +1374,4 @@ window.addEventListener("pageshow", (e) => e.persisted && renderAll()); // back 
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { renderAll(); wake(); nearestGroup(); } });
 // The version this page runs, from its own script tag (bumped with every release), so you can tell an update arrived.
 $("#version").textContent = `Version ${(document.querySelector('script[src*="app.js"]')?.src.match(/v=(\d+)/) || [, "?"])[1]}`;
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=127").catch((e) => console.warn("sw:", e.message));
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=128").catch((e) => console.warn("sw:", e.message));

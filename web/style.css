@@ -179,6 +179,17 @@ footer a { color: var(--accent); }
 #intro h2 { color: var(--text); font-size: 1rem; margin: 0 0 6px; }
 #intro p { margin: 0 0 8px; }
 .app #intro { display: none; }
+/* Detail behind a tap: the intro's "What it does" and the licence lines ("Data sources"). */
+details summary { cursor: pointer; color: var(--accent); list-style: none; }
+details summary::-webkit-details-marker { display: none; }
+details summary::after { content: " \203A"; }
+details[open] summary::after { content: " \2C5"; }
+details ul { margin: 6px 0 0; padding-left: 1.1em; text-align: left; }
+details li { margin: 0 0 4px; }
+.sources { margin: 0 0 8px; }
+.sources p { margin: 6px 0 0; }
+#legal { text-align: center; }
+#legal > p { margin: 8px 0 0; }
 [data-look="material"] #intro { background: var(--s3); border: 0; border-radius: 28px; padding: 20px 22px; margin-bottom: 8px; } /* a tonal card, like Settings */
 [data-look="material"] #intro h2 { margin-bottom: 10px; }
 .policy { line-height: 1.55; max-width: 40rem; }
