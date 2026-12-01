@@ -7,38 +7,49 @@
 <meta name="description" content="Canada Bus is a free, independent app for Edmonton Transit Service bus and LRT arrival times. Who makes it, where the data comes from, and how to get in touch.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <script>try { const t = localStorage.getItem("yeg.theme"); if (t) document.documentElement.dataset.theme = t; } catch {}</script>
-<link rel="stylesheet" href="style.css?v=127">
+<link rel="stylesheet" href="style.css?v=128">
 </head>
 <body>
 <header>
   <a class="brand" href="./"><img src="icon.svg" alt=""><h1>About Canada Bus</h1></a>
 </header>
 <main class="policy">
-  <p>Canada Bus is a free web app and Android widget that shows when the next Edmonton bus or LRT train reaches your stop. It's built for one job: you open it, and the times for the stops you actually use are already there.</p>
+  <p>Canada Bus is a free app that shows when your next Edmonton bus or LRT train arrives. Open it and the stops you use are already there.</p>
 
   <h2>Why it exists</h2>
-  <p>Most transit apps open on a map of the whole city and make you search for your stop every time. Riders who take the same two or three buses every day mostly want one thing: how long until my bus, and do I need to leave now? Canada Bus keeps your stops on the first screen, counts down to the buses you ride, and can tell you when to leave based on your walk to the stop.</p>
-  <p>It also covers the moments other apps miss. When your phone is out of data, it still shows the timetable it saved earlier, and it puts a one-tap text to ETS's 31100 service right on the stop. When ETS closes a stop for construction, it tells you and points you to the replacement stop.</p>
-  <p>Inspired by <a href="https://transit-tracker.eastsideurbanism.org/" target="_blank" rel="noopener">Transit Tracker</a>, the DIY arrivals board from Eastside Urbanism that <a href="https://edmontontransitriders.org/transittracker/" target="_blank" rel="noopener">Edmonton Transit Riders</a> builds for riders here.</p>
+  <p>Most transit apps open on a city map and make you search every time. Canada Bus keeps your stops on the first screen and counts down to your buses.</p>
+  <p>No data? It shows the timetable it saved, with a one-tap text to ETS's 31100. Stop closed? It points you to the replacement.</p>
+  <p>Inspired by <a href="https://transit-tracker.eastsideurbanism.org/" target="_blank" rel="noopener">Transit Tracker</a> from Eastside Urbanism, which <a href="https://edmontontransitriders.org/transittracker/" target="_blank" rel="noopener">Edmonton Transit Riders</a> builds for riders here.</p>
 
-  <h2>Where the times come from</h2>
-  <p>Every time, route and stop comes from the City of Edmonton's open data: the Edmonton Transit Service schedule (GTFS) and its real-time feeds for trip updates, vehicle positions and service alerts. Our server reads those feeds every 10 seconds and passes the times for your stops to your phone. Addresses and places come from OpenStreetMap, and maps use OpenStreetMap tiles.</p>
-  <p>Contains information licensed under the Open Government Licence &ndash; City of Edmonton.</p>
-  <p id="cgy-about" hidden>Calgary schedules and live times come from the City of Calgary's open data. Contains information licensed under the <a href="https://data.calgary.ca/stories/s/Open-Calgary-Terms-of-Use/u45n-7awa/" target="_blank" rel="noopener">Open Government Licence &ndash; City of Calgary</a>. Not an official Calgary Transit app: it isn't made, endorsed or supported by Calgary Transit or The City of Calgary, and fares, accessibility services and service changes are handled by <a href="https://www.calgarytransit.com/" target="_blank" rel="noopener">Calgary Transit</a>. Live times and bus positions are as good as the data Calgary Transit publishes.</p>
-  <p>Street plowing is the City's plow-route status (same open data). The weather comes from <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0), and the weather symbols were drawn for this app.</p>
+  <h2 id="data">Where the times come from</h2>
+  <p>The City of Edmonton's open data: the ETS schedule (GTFS) and its live feeds, read every 10 seconds.</p>
+  <p>Addresses, places and map tiles come from OpenStreetMap.</p>
+  <p>Street plowing is the City's plow-route status. Weather is from <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0); the weather symbols were drawn for this app.</p>
+  <h3>Licences</h3>
+  <ul id="credits"><li>Contains information licensed under the Open Government Licence &ndash; City of Edmonton.</li></ul>
+  <div id="cgy-about" hidden>
+    <p>Calgary schedules and live times come from the City of Calgary's open data, under the <a href="https://data.calgary.ca/stories/s/Open-Calgary-Terms-of-Use/u45n-7awa/" target="_blank" rel="noopener">Open Government Licence &ndash; City of Calgary</a>.</p>
+    <p>Not an official Calgary Transit app: it isn't made, endorsed or supported by Calgary Transit or The City of Calgary.</p>
+    <p>Fares and service changes: <a href="https://www.calgarytransit.com/" target="_blank" rel="noopener">Calgary Transit</a>. Live times are as good as the data it publishes.</p>
+  </div>
 
   <h2>Not an official ETS app</h2>
-  <p>Canada Bus is an independent project. It isn't made, endorsed or supported by Edmonton Transit Service or the City of Edmonton. Fares, accessibility services, lost and found and service changes are handled by ETS: see <a href="https://www.edmonton.ca/ets" target="_blank" rel="noopener">edmonton.ca/ets</a> or call 311.</p>
-  <p>Live times are as good as the data ETS publishes. A bus can be cancelled, detoured or early, so leave yourself a little time on cold days.</p>
+  <p>Canada Bus is independent. It isn't made, endorsed or supported by ETS or the City of Edmonton.</p>
+  <p>Fares, accessibility and service changes: <a href="https://www.edmonton.ca/ets" target="_blank" rel="noopener">edmonton.ca/ets</a> or 311.</p>
+  <p>Live times are only as good as ETS's data. A bus can be early, detoured or cancelled, so leave a little time on cold days.</p>
 
   <h2>How it's paid for</h2>
-  <p>Canada Bus is free to use and needs no account. There are no ads, and you can <a href="https://ko-fi.com/fysh_yum" target="_blank" rel="noopener">buy us a coffee on Ko-fi</a> if it saves you a cold wait. See the <a href="privacy.html">privacy page</a> for what we do and don't keep.</p>
+  <p>Free, no account, no ads. You can <a href="https://ko-fi.com/fysh_yum" target="_blank" rel="noopener">buy us a coffee on Ko-fi</a>. See <a href="privacy.html">privacy</a> for what we keep.</p>
 
   <h2 id="contact">Contact</h2>
-  <p>Found a wrong time, a stop that's missing, or have an idea? Email <a href="mailto:support@canadabus.org">support@canadabus.org</a>. For problems with a bus, a driver or a stop itself, contact ETS through 311.</p>
+  <p>A wrong time or missing stop? Email <a href="mailto:support@canadabus.org">support@canadabus.org</a>. For a bus, driver or stop problem, call 311.</p>
 
   <p><a href="./">Open Canada Bus</a> &middot; <a href="guide.html">How to use it</a> &middot; <a href="privacy.html">Privacy</a></p>
 </main>
-<script>fetch("/api/cities").then((r) => r.json()).then((d) => { if (d.cities.includes("cgy")) document.getElementById("cgy-about").hidden = false; }).catch(() => {});</script>
+<script>fetch("/api/cities").then((r) => r.json()).then((d) => {
+  if (d.cities.includes("cgy")) document.getElementById("cgy-about").hidden = false;
+  const ul = document.getElementById("credits"); // every served city's own licence line, whole
+  for (const t of new Set(d.cities.filter((c) => c !== "yeg" && d.info[c]).map((c) => d.info[c].credit))) ul.appendChild(Object.assign(document.createElement("li"), { textContent: t }));
+}).catch(() => {});</script>
 </body>
 </html>
