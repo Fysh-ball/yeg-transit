@@ -5,3 +5,4 @@ android/build/
 server/VERSION
 scripts/deploy*.conf
 docs/etr-email-draft.md
+shots/
