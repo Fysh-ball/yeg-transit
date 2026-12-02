@@ -1,7 +1,7 @@
 #!/bin/sh
-# Bramble M3: nightly planner timetable refresh. Runs INSIDE Artemis CT 200 (moved from TrueNAS 2026-12-01); the laptop timer calls
-#   ssh root@192.168.1.88 pct exec 200 -- /srv/appdata/yeg-transit/motis/refresh.sh   (agent key, IdentitiesOnly)
-# Source of truth: scripts/motis-refresh.sh in the Canada Bus repo; copy it to the CT after a change.
+# Bramble M3: nightly planner timetable refresh. Runs INSIDE Artemis CT 200 (moved from TrueNAS 2026-12-01), from the CT's own
+# systemd timer bramble-motis-refresh (10:40 UTC): no key and no laptop involved. Result in motis/refresh.status and `systemctl --failed`.
+# Source of truth: scripts/motis-refresh.sh in the Canada Bus repo; copy it to the CT's motis/refresh.sh after a change.
 # Reads the zips yeg-transit already fetched (no outside host). Re-imports only when a zip or the city list changed.
 # The city list is yeg-transit's server/feeds.json (one list, Where Bus? owns it): every row without a hold, plus
 # Edmonton (built in), limited to the provinces the street map covers (OSM_PROVS; alberta.osm.pbf = AB).
