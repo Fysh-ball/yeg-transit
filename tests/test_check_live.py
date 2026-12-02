@@ -120,6 +120,14 @@ class CheckLive(unittest.TestCase):
         self.assertIn("ETS veh 3135", out)
         self.assertEqual(self.run_check(self.answers(site(20), ets=ets, vp=gps(9600, trip="T0", bus="9999")))[0], 1)
 
+    def test_a_far_bus_is_timed_at_the_servers_speed_not_8_m_s(self):  # 110X trip 34222566 at 6310, hermes 2026-12-02: site 28 min, ETS -85
+        # the site drives the first 4 km at 8 m/s and the rest at 15 (bus_eta, 2026-11-10); 21.7 km is 28 min, not 45
+        ets = ets_feed(at=-85, delay=-128, bus="3135")
+        code, out = self.run_check(self.answers(site(28), ets=ets, vp=gps(21700, trip="T0")), "--page")
+        self.assertEqual(code, 0)
+        self.assertIn("HELD stop 1407", out)
+        self.assertIn("0 wrong", out)
+
     def test_a_held_bus_gone_long_before_its_time_pages(self):  # ETS had the wrong bus on it: riders told 20 min
         ets = ets_feed(at=0, delay=-43, bus="3135")
         vp = gps(9600, trip="T0")
