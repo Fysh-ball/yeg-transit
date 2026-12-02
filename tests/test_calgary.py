@@ -122,7 +122,7 @@ class CalgaryLive(unittest.TestCase):
             self.assertEqual(self.live.ts, self.now)  # the poll behind it landed
 
     def test_a_copy_too_old_to_show_waits_briefly_for_the_poll(self):
-        # 2026-11-17: after a quiet spell the held copy is past 120 s; the ask that starts the poll must get its answer
+        # 2026-11-17: after a quiet spell the held copy is past 180 s; the ask that starts the poll must get its answer
         sched = self.now + 300
         self.live.trips, self.live.ts, self.live.fetched = {"t1": {"6451": sched + 40}}, self.now - 600, self.now - 600
         def fetch(u, t):
@@ -158,8 +158,23 @@ class CalgaryLive(unittest.TestCase):
             for _ in range(8):  # riders keep asking for 4 min; Retry-After 600 keeps the host unasked
                 self.now += 31; d = self.ask()
         self.assertEqual(len(asked), 2)
-        self.assertFalse(d["departures"][0]["live"])  # copy older than 120 s: scheduled again, never a stale "live"
+        self.assertFalse(d["departures"][0]["live"])  # copy older than 180 s: scheduled again, never a stale "live"
         self.assertIsNone(d["live_age"])
+
+    def test_one_cut_short_file_does_not_drop_a_copy_the_feed_published_late(self):
+        # 1829, hermes check 2026-12-02: Calgary publishes its file up to ~95 s after its own header time, and a cut-short download
+        # holds the next poll off 30 s, so the copy crossed the old 120 s limit and the stop fell back to the timetable ("trip-update feed missing").
+        asked = []
+        def fetch(u, t):
+            asked.append(self.now)
+            if len(asked) == 1:
+                return io.BytesIO(feed("t1", "6451", self.now + 400, self.now - 90))
+            return io.BytesIO(feed("t1", "6451", self.now + 400, self.now)[:-5])  # cut short: does not parse
+        with mock.patch.object(app, "fetch", fetch):
+            self.ask()
+            self.now += 31; d = self.ask()  # failed poll; the copy is 121 s old by the feed's own time
+        self.assertEqual(len(asked), 2)
+        self.assertTrue(d["departures"][0]["live"])
 
 
 def vehicles(ts, *rows):
@@ -219,7 +234,7 @@ class CalgaryMap(unittest.TestCase):
             for _ in range(8):  # 4 min of riders: the 429 and its Retry-After 600 keep the host unasked
                 self.now += 31; d = self.ask("vehicles")
         self.assertEqual(len(asked), 2)
-        self.assertEqual(d["buses"], [])  # the copy aged past 120 s: no bus is drawn from stale positions
+        self.assertEqual(d["buses"], [])  # the copy aged past 180 s: no bus is drawn from stale positions
 
 
 class CitiesRoute(unittest.TestCase):
@@ -321,7 +336,7 @@ class BcTransitLive(unittest.TestCase):
             for _ in range(8):  # 4 min of riders: the 503 and its Retry-After 600 keep the host unasked
                 self.now += 31; d = self.ask()
         self.assertEqual(len(self.asked), 2)
-        self.assertFalse(d["departures"][0]["live"])  # older than 120 s: scheduled, never a stale "live"
+        self.assertFalse(d["departures"][0]["live"])  # older than 180 s: scheduled, never a stale "live"
 
 
 class WeatherPerCity(unittest.TestCase):

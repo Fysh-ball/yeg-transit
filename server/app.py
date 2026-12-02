@@ -268,7 +268,7 @@ CALGARY_RT = Host("data.calgary.ca (realtime)", 25, 3000)
 
 class CgyLive:
     """Calgary's trip updates: trip_id -> {stop_id: epoch, or None if skipped}. Refreshed on demand, never on a timer."""
-    FRESH, STALE = 30, 120
+    FRESH, STALE = 30, 180  # 180 not 120 (1829, 2026-12-02): Calgary publishes its file up to ~95 s after its header time, and one failed poll holds the next 30 s
 
     def __init__(self):
         self.trips, self.ts, self.fetched, self.error, self.lock = {}, 0, 0.0, None, threading.Lock()
