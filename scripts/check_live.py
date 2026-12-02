@@ -304,7 +304,7 @@ def check(SITE):
             # trip's stops (data/gtfs.db) it could be checked like the straight line.
             start = m and v.current_stop_sequence == 1 and mine > max(said)  # 0: ETS sent none
             if not min(said) - OFF <= mine <= max(said) + OFF and not start and not (
-                    m and mine > max(said) and abs(mine - (v.timestamp + m / 8)) <= OFF):
+                    m and mine > max(said) and abs(mine - (v.timestamp + min(m, 4000) / 8 + max(0, m - 4000) / 15)) <= OFF):  # server/app.py bus_eta: 8 m/s, 15 past 4 km
                 says = f"ETS says {round((theirs - d['now']) / 60)} min, " if theirs else ""
                 wrong.append(f"WRONG {bus}, {says}timetable plus its delay says {round((expect - d['now']) / 60)} min")
             elif mine > max(said) + OFF:  # taken on the GPS alone: logged, not paged, so a wrong bus on the trip shows
