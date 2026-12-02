@@ -6,9 +6,9 @@ set -e
 # Another server: DEPLOY_CONF=scripts/deploy-home-c.conf (the Pi runs the main copy, home-a the fallback; deploy both).
 C=${DEPLOY_CONF:-scripts/deploy.conf}
 [ -f "$C" ] && . "./$C"
-H=${DEPLOY_HOST:?set DEPLOY_HOST=user@host in scripts/deploy.conf}
+H=${DEPLOY_HOST:?no target: the bus site deploys with scripts/deploy-home.sh; this script is for another server (DEPLOY_CONF=scripts/deploy-home-c.conf)}
 D=${DEPLOY_DIR:?set DEPLOY_DIR=/path/to/stack in scripts/deploy.conf}
-# The home-a copy itself: canadabus.org (and yegbus.com) is Cloudflare Pages (built from GitHub on push), so it would not show this deploy.
+# SITE is what the check reads: canadabus.org (and yegbus.com) is Cloudflare Pages (built from GitHub on push), so it would not show this deploy.
 SITE=${SITE:-https://bus.fysh.site}
 DK=${DEPLOY_DOCKER:-docker} # "sudo -n docker" where the user is not in the docker group
 # A shared box can run the build under a RAM lock (DEPLOY_WRAP="ramlock run yeg-transit-deploy 2 --"); empty runs it directly.
