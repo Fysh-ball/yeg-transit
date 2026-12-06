@@ -58,6 +58,14 @@ with sync_playwright() as p:
     pg.goto(base + "/"); pg.wait_for_timeout(500)
     pg.click("#prefs-btn"); pg.wait_for_timeout(400)
     shot("settings"); check(pg, "settings", MAX_HOME)
+    link = pg.locator("#get-app")  # the app download: visible in Settings, and its file is the one latest.json describes
+    if not link.is_visible(): bad.append("no 'Get the Android app' link in settings")
+    else:
+        import hashlib, urllib.request
+        got = urllib.request.urlopen(base + "/" + link.get_attribute("href"), timeout=10).read()
+        want = json.load(open(os.path.join(ROOT, "web", "app", "latest.json")))["sha256"]
+        if hashlib.sha256(got).hexdigest() != want: bad.append("app download does not match latest.json sha256")
+        link.scroll_into_view_if_needed(); shot("settings-app-link")
     for page_ in ("about.html", "guide.html"):  # privacy.html is legal text: left as is, owner to say
         pg.goto(base + "/" + page_); pg.wait_for_timeout(500)
         shot(page_.split(".")[0]); check(pg, page_, MAX_DOC)
