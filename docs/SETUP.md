@@ -150,6 +150,11 @@ The app is a WebView around yegbus.com plus a home-screen widget, built with the
 
    The build stops if the key is missing or the APK ends up signed by a different key.
 
+4. Publish. `scripts/publish-app.sh` copies the signed APK to `web/app/canada-bus.apk` and writes `web/app/latest.json`
+   (`versionCode`, `versionName`, `apk`, `sha256`). Commit both and push: canadabus.org/app/ is Cloudflare Pages from
+   GitHub, and `scripts/deploy-artemis.sh` ships the same files to bus.fysh.site. Installed apps check `latest.json`
+   when opened (once a day) and offer the update through Android's installer. Commit the APK with its manifest, never apart.
+
 ## 7. Refresh place search
 
 `server/places.json` is a snapshot of named places from OpenStreetMap. To refresh it (needs `curl` and `jq`):

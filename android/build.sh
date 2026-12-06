@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 SDK=$HOME/Android/Sdk  # ANDROID_HOME here points at /opt/android-sdk, which has no build-tools
 BT=$SDK/build-tools/35.0.0
 JAR=$SDK/platforms/android-35/android.jar
-VERSION=${VERSION:-31}  # the last one built (1.31, 2026-12-06): raise it each build, or install -r refuses a downgrade
+VERSION=${VERSION:-32}  # the last one built (1.32, 2026-12-06): raise it each build, or install -r refuses a downgrade
 rm -rf build && mkdir -p build/classes build/gen
 
 "$BT/aapt2" compile --dir res -o build/res.zip
