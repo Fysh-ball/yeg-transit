@@ -95,6 +95,14 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        // Opening the app is the one time Data saver lets us fetch for the widget with no allow-list: it blocks only
+        // background use (developer.android.com/training/basics/network-ops/data-saver), and the app is in front now.
+        BusWidget.refresh(this);
+    }
+
+    @Override
     protected void onPause() {
         super.onPause();
         BusWidget.refresh(this); // leaving the app: the widget shows what you just looked at
