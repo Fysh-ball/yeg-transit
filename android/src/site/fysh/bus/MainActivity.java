@@ -100,6 +100,7 @@ public class MainActivity extends Activity {
         // Opening the app is the one time Data saver lets us fetch for the widget with no allow-list: it blocks only
         // background use (developer.android.com/training/basics/network-ops/data-saver), and the app is in front now.
         BusWidget.refresh(this);
+        Updater.checkOnOpen(this);
     }
 
     @Override
