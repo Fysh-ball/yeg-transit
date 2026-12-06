@@ -1,0 +1,12 @@
+#!/bin/bash
+# One-file check of the widget's wording (no device). Exit 0 = pass. Output goes to /tmp/widget-test.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+JAR=$HOME/Android/Sdk/platforms/android-35/android.jar
+mkdir -p /tmp/widget-test
+BT=$HOME/Android/Sdk/build-tools/35.0.0
+"$BT/aapt2" compile --dir res -o /tmp/widget-test/res.zip
+"$BT/aapt2" link -o /tmp/widget-test/u.apk -I "$JAR" --manifest AndroidManifest.xml --java /tmp/widget-test/gen \
+  --min-sdk-version 26 --target-sdk-version 34 /tmp/widget-test/res.zip
+javac --release 11 -classpath "$JAR" -d /tmp/widget-test $(find /tmp/widget-test/gen -name "*.java") src/site/fysh/bus/*.java test/WidgetStaleTest.java 2>&1 | grep -v '^Note:' | head -20 || true
+java -cp "$JAR:/tmp/widget-test" site.fysh.bus.WidgetStaleTest
