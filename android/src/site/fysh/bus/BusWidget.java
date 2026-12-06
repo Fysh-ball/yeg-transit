@@ -190,7 +190,8 @@ public class BusWidget extends AppWidgetProvider {
             RemoteViews n = note(c, blocked + " Tap to allow it.", fg);
             n.setInt(R.id.text, "setMaxLines", 2);
             n.setBoolean(R.id.text, "setSingleLine", false);
-            n.setOnClickPendingIntent(R.id.text, PendingIntent.getActivity(c, 2, new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            n.setOnClickPendingIntent(R.id.text, PendingIntent.getActivity(c, 2, new Intent(dataSaver(c)
+                ? Settings.ACTION_IGNORE_BACKGROUND_DATA_RESTRICTIONS_SETTINGS : Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                 Uri.parse("package:" + c.getPackageName())), PendingIntent.FLAG_IMMUTABLE));
             v.addView(R.id.rows, n);
             room -= 50;
@@ -521,10 +522,14 @@ public class BusWidget extends AppWidgetProvider {
         PowerManager pm = c.getSystemService(PowerManager.class);
         if (pm.isPowerSaveMode() && !pm.isIgnoringBatteryOptimizations(c.getPackageName()))
             return "Battery saver stops live times here.";
-        ConnectivityManager cm = c.getSystemService(ConnectivityManager.class); // Data saver only limits metered networks
-        if (cm.isActiveNetworkMetered() && cm.getRestrictBackgroundStatus() == ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED)
-            return "Data saver stops live times here.";
+        // Not only on metered networks: on the S24 (2026-12-06) Data saver blocked the widget's DNS on home Wi-Fi under a VPN
+        // (netpolicy: blocked=APP_BACKGROUND|DATA_SAVER) while isActiveNetworkMetered() was false, so this said "live down".
+        if (dataSaver(c)) return "Data saver stops live times here.";
         return "";
+    }
+
+    private static boolean dataSaver(Context c) {
+        return c.getSystemService(ConnectivityManager.class).getRestrictBackgroundStatus() == ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED;
     }
 
     /** The phone has a working internet connection, so a failed fetch is our end. */
