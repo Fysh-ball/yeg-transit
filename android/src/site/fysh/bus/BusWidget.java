@@ -200,9 +200,8 @@ public class BusWidget extends AppWidgetProvider {
             room -= 34;
         }
         if (order.isEmpty()) { // the same words as the page, plus the walk: a bus you can't reach isn't shown
-            if (!failed && !(offline && !blocked.isEmpty())) v.addView(R.id.rows, alone(v, note(c, walking
-                ? "No bus you can still walk to in the next 3 hours." : picked ? "No buses on your routes in the next 3 hours."
-                : "No buses in the next 3 hours.", fg), w, h));
+            if (!failed && !(offline && !blocked.isEmpty())) v.addView(R.id.rows, alone(v, note(c,
+                emptyNote(walking, picked, offline, savedTo(p, stops, group), System.currentTimeMillis() / 1000, DateFormat.getTimeFormat(c)), fg), w, h));
             return v;
         }
         long now = System.currentTimeMillis() / 1000;
@@ -275,6 +274,32 @@ public class BusWidget extends AppWidgetProvider {
             }
         }
         return v;
+    }
+
+    /** The saved timetable's end for this group's stops (the earliest, 0 when one has none): it covers 30 h from when it was saved. */
+    private static long savedTo(SharedPreferences p, List<JSONObject> stops, String group) {
+        long to = Long.MAX_VALUE;
+        for (JSONObject s : stops) {
+            if (!group.isEmpty() && !group.equals(s.optString("group"))) continue;
+            try {
+                to = Math.min(to, new JSONObject(p.getString("tt:" + s.optString("id"), "{}")).optLong("to"));
+            } catch (Exception e) {
+                to = 0;
+            }
+        }
+        return to == Long.MAX_VALUE ? 0 : to;
+    }
+
+    /** Why the list is empty. Said from a saved timetable that no longer reaches 3 h ahead, "no buses" is false (it only ran out). */
+    static String emptyNote(boolean walking, boolean picked, boolean offline, long to, long now, java.text.DateFormat clock) {
+        if (offline && to < now + 3 * 3600) { // to == 0: a copy that says nothing about its end is as bad as an ended one
+            long ago = now - to;
+            String end = to > now ? "only run to " + clock.format(new java.util.Date(to * 1000))
+                : "ended " + (ago >= 48 * 3600 ? ago / 86400 + " days" : ago >= 3600 ? ago / 3600 + " h" : Math.max(1, ago / 60) + " min") + " ago";
+            return "Live is down; saved times " + end + ". Open the app.";
+        }
+        return walking ? "No bus you can still walk to in the next 3 hours." : picked ? "No buses on your routes in the next 3 hours."
+            : "No buses in the next 3 hours.";
     }
 
     /** Soonest first, one line per route and direction: routes 1 and 2 both show, a second 1 doesn't (nor the same
