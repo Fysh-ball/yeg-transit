@@ -33,6 +33,7 @@ STOPS = 25  # per run: every /api call is a Cloudflare Pages Function request, 1
 OFF = 15 * 60  # seconds apart before a time counts as wrong
 CGY_STOP = "cgy:5251"  # City Hall LRT Station (NB Macleod TR @ 7 AV SE), route 10: its live_age is the Calgary trip-update feed's age
 CGY_STALE = 300  # seconds: past this a Calgary feed counts as stale (the server itself drops a fix after 120 s)
+CGY_LOOKS = 3  # looks at a fault before it counts
 CGY_RETRY = 35  # seconds before the second look: past the server's 30 s freshness, so its next poll runs
 CGY_HOST = "data.calgary.ca"  # the server's Calgary feeds: their staleness is theirs, so it waits like any outside host
 CGY_HOURS = (6, 23)  # Alberta time (UTC-6): inside these an empty bus list is a fault; at night Calgary runs almost nothing
@@ -208,8 +209,11 @@ def check_calgary(site, now=None):
     # Calgary's file comes back cut short now and then (3 of 3 polls on 2026-11-10 23:10 UTC, then fine), and after a
     # restart or a quiet spell our copy is empty until a poll lands: so a fault must hold for a second look, once the
     # server's 30 s freshness window has passed and its next poll could have mended it.
+    # Three looks, not two (1829, 2026-12-06): about 1 Calgary poll in 5 comes back cut short, so two looks both failed on ~5% of quiet-hour runs.
     found = read()
-    if found:
+    for _ in range(CGY_LOOKS - 1):
+        if not found:
+            break
         time.sleep(CGY_RETRY)
         found = read()
     # A stale or empty Calgary feed is Calgary's own host (6 of 27 pages in the week to 2026-11-12, each gone within the
