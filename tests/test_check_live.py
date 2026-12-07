@@ -45,9 +45,9 @@ def calgary(cities=("yeg", "cgy"), buses=1, age=20, live_age=30):  # the site's 
     b = "https://canadabus.org/api/"
     v = json.dumps({"now": NOW, "age": age, "buses": [[51.0, -114.0, 0, "10", "x", "t"]] * buses}).encode()
     d = json.dumps({"now": NOW, "live_age": live_age, "departures": []}).encode()
-    # twice each: a fault gets a second look
-    return {b + "cities": [json.dumps({"cities": list(cities)}).encode()], b + "vehicles": [v, v],
-            b + f"stops/{check_live.CGY_STOP}/departures": [d, d]}
+    # three each: a fault gets a second and a third look
+    return {b + "cities": [json.dumps({"cities": list(cities)}).encode()], b + "vehicles": [v, v, v],
+            b + f"stops/{check_live.CGY_STOP}/departures": [d, d, d]}
 
 
 class CheckLive(unittest.TestCase):
@@ -274,6 +274,15 @@ class CheckLive(unittest.TestCase):
             self.assertEqual(self.calgary_run(mixed), ([], []))
         sleep.assert_called_once_with(check_live.CGY_RETRY)
         self.assertGreater(check_live.CGY_RETRY, 30)
+
+    def test_a_fault_that_mends_by_the_third_look_passes(self):
+        # 1829 (hermes 2026-12-05/06): Calgary's file is published cut short on about 1 poll in 5 (24 failed polls in 18 h), a
+        # quiet night has no rider to keep our copy fresh, so both looks of the old check hit a failed poll (11 WRONG in 30 h).
+        good, bad = calgary(), calgary(live_age=None)
+        mixed = {**good, **{k: [bad[k][0], bad[k][0], good[k][0]] for k in good if "cities" not in k}}
+        with mock.patch.object(check_live.time, "sleep") as sleep:
+            self.assertEqual(self.calgary_run(mixed), ([], []))
+        self.assertEqual(sleep.call_count, 2)
 
     def test_a_healthy_calgary_is_looked_at_once_with_no_wait(self):
         with mock.patch.object(check_live.time, "sleep") as sleep:
