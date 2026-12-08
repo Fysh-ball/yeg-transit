@@ -409,6 +409,8 @@ function snowLine(sn, name = "") {
 const none = (s, list) => `<p class="note">${s.walk && list.some((d) => !s.only || s.only.includes(d.route))
   ? "No bus you can still walk to in the next 3 hours." : `No ${s.only ? "buses on your routes" : "departures"} in the next 3 hours.`}</p>`;
 
+const endedNote = (s) => `<p class="note">The ${esc(agency(cityOf(s.id)))} timetable we have ended ${new Date(s.ended + "T12:00").toLocaleDateString([], { month: "short", day: "numeric" })}. We have no times for this stop.</p>`;
+
 async function renderStop(s, el) {
   const now = Math.floor(Date.now() / 1000);
   let body, offline = false;
@@ -418,11 +420,12 @@ async function renderStop(s, el) {
       .catch((e) => ({ error: e.message })); // said on the card: a missing line would read as no transfer to make
     const d = await api(`stops/${encodeURIComponent(s.id)}/departures?n=30`);
     if (d.stop.routes) s.allRoutes = d.stop.routes.split(",");
-    Object.assign(s, { lat: d.stop.lat, lon: d.stop.lon, where: d.stop.where, code: d.stop.code }); // code: stops saved before it was kept // nearest group; which kerb
+    Object.assign(s, { lat: d.stop.lat, lon: d.stop.lon, where: d.stop.where, code: d.stop.code, ended: d.ended }); // code: stops saved before it was kept // nearest group; which kerb
     save();
     const xf = await x;
     body = alertBox(s, d.alerts || []) + snowLine(d.stop.snow, s.name) + (xf?.error ? `<p class="note">Can't check your change to ${esc(routeLabel(s.xfer.to))} right now.</p>` : xf ? xferLine(s, xf, d.now) : "") +
-      (grouped(s, d.departures, d.now) || none(s, d.departures));
+      (d.ended ? endedNote(s) : grouped(s, d.departures, d.now) || none(s, d.departures));
+    el.toggleAttribute("data-ended", !!d.ended);
     if (d.live_age == null) delete el.dataset.live; // ETS never answered since the server started: nothing here is live
     else el.dataset.live = d.live_age > 120 ? now - d.live_age : now; // ETS's feed itself stalled: the stale pill says so
     if (!s.tt || s.tt.to - now < 12 * 3600) refreshTimetable(s).catch((e) => console.warn("timetable:", e.message));
@@ -436,9 +439,9 @@ async function renderStop(s, el) {
     offline = true;
     console.warn("live fetch failed:", e.message);
     const rows = offlineRows(s, now);
-    body = !rows ? `<p class="note">No saved timetable for this stop yet.</p>` : grouped(s, rows, now) ||
+    body = s.ended ? endedNote(s) : !rows ? `<p class="note">No saved timetable for this stop yet.</p>` : grouped(s, rows, now) ||
       (rows.length ? none(s, rows) : `<p class="note">The saved timetable has run out. It updates next time you're online.</p>`);
-    body += `<p class="note">Scheduled times only. Buses may be early or late.</p>`;
+    if (!s.ended) body += `<p class="note">Scheduled times only. Buses may be early or late.</p>`;
   }
   if (offline && smsOk(s)) body += `<a class="sms" href="${smsLink(s)}">Text ${esc(s.code)} to 31100 for live times</a>`;
   const was = el.querySelector(".lead .when")?.textContent;
@@ -472,7 +475,7 @@ async function renderAll() {
   $("#offline").hidden = !off;
   $("#offline").textContent = !off ? "" : navigator.onLine ? "Live times are down right now. Showing saved scheduled times instead." : "No connection. Showing saved scheduled times instead of live times.";
   const at = [...main.children].filter((c) => !c.hidden && c.dataset.live).map((c) => +c.dataset.live); // ETS's own last update, not ours
-  $("#updated").textContent = !stops.length || off ? "" : at.length ? `Live times, updated ${clock(Math.min(...at))}` : offAir(stops);
+  $("#updated").textContent = !stops.length || off || [...main.children].every((c) => c.hidden || c.dataset.ended != null) ? "" : at.length ? `Live times, updated ${clock(Math.min(...at))}` : offAir(stops);
   checkStale();
 }
 
@@ -1062,7 +1065,7 @@ function stopCard(s) {
     <button ${saved ? "disabled" : ""} data-add='${esc(JSON.stringify(add))}'>${saved ? "Saved" : "Add this stop"}</button>`;
   api(`stops/${encodeURIComponent(s.id)}/departures?n=3`).then((d) => {
     const next = d.departures.map((x) => `${esc(routeLabel(x.route))} ${esc(headLabel(x.headsign, x.route))}: ${mins(x.time, d.now).replace(/<[^>]+>/g, "")}`);
-    el.querySelector(".next").innerHTML = next.length ? next.join("<br>") : "No buses in the next 3 hours.";
+    el.querySelector(".next").innerHTML = next.length ? next.join("<br>") : d.ended ? "Timetable ended: no times." : "No buses in the next 3 hours.";
   }).catch((e) => { el.querySelector(".next").textContent = `Can't get times (${e.message}).`; });
   return el;
 }
@@ -1374,4 +1377,4 @@ window.addEventListener("pageshow", (e) => e.persisted && renderAll()); // back 
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { renderAll(); wake(); nearestGroup(); } });
 // The version this page runs, from its own script tag (bumped with every release), so you can tell an update arrived.
 $("#version").textContent = `Version ${(document.querySelector('script[src*="app.js"]')?.src.match(/v=(\d+)/) || [, "?"])[1]}`;
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=131").catch((e) => console.warn("sw:", e.message));
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=132").catch((e) => console.warn("sw:", e.message));

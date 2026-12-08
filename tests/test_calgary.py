@@ -349,6 +349,27 @@ class BcTransitLive(unittest.TestCase):
         self.assertFalse(d["departures"][0]["live"])  # older than 180 s: scheduled, never a stale "live"
 
 
+class ScheduleEnded(unittest.TestCase):
+    """A city whose timetable we can no longer refresh (York, 2026-12-07): once its last service day has passed, the
+    stop says so instead of "no departures in the next 3 hours"."""
+    def ask(self, *when):
+        tmp = tempfile.TemporaryDirectory(); self.addCleanup(tmp.cleanup)
+        zp, dbp = os.path.join(tmp.name, "z.zip"), os.path.join(tmp.name, "y.db")
+        build(zp); app.import_gtfs(zp, dbp)
+        db = sqlite3.connect(dbp); self.addCleanup(db.close)
+        now = int(datetime(*when, tzinfo=app.ZoneInfo("America/Toronto")).timestamp())
+        with mock.patch.object(app.time, "time", lambda: now), mock.patch.object(app, "city_live", lambda c: (app.NOLIVE, app.NOLIVE)):
+            return app.city_route("yrk", db, ["stops", "yrk:6451", "departures"], {})[0]
+
+    def test_after_the_last_service_day_it_says_when_it_ended(self):
+        d = self.ask(2026, 11, 25, 7, 55)
+        self.assertEqual((d["departures"], d.get("ended")), ([], "2026-11-21"))
+
+    def test_a_quiet_hour_inside_the_timetable_is_not_ended(self):
+        for when in ((2026, 11, 20, 12, 0), (2026, 11, 21, 12, 0)):  # between buses, and the last day itself
+            self.assertNotIn("ended", self.ask(*when))
+
+
 class WeatherPerCity(unittest.TestCase):
     """The sky chip follows the city (2026-11-10: Calgary showed Edmonton's temperature): own coordinates, own 15 min cache."""
     def setUp(self):
