@@ -409,7 +409,7 @@ function snowLine(sn, name = "") {
 const none = (s, list) => `<p class="note">${s.walk && list.some((d) => !s.only || s.only.includes(d.route))
   ? "No bus you can still walk to in the next 3 hours." : `No ${s.only ? "buses on your routes" : "departures"} in the next 3 hours.`}</p>`;
 
-const endedNote = (s) => `<p class="note">The ${esc(agency(cityOf(s.id)))} timetable we have ended ${new Date(s.ended + "T12:00").toLocaleDateString([], { month: "short", day: "numeric" })}. We have no times for this stop.</p>`;
+const endedNote = (s) => `<p class="note">The ${esc(agency(cityOf(s.id)))} timetable we have ended ${new Date(s.ended + "T12:00").toLocaleDateString("en-CA", { month: "short", day: "numeric" })}. We have no times for this stop.</p>`;
 
 async function renderStop(s, el) {
   const now = Math.floor(Date.now() / 1000);
@@ -1377,4 +1377,4 @@ window.addEventListener("pageshow", (e) => e.persisted && renderAll()); // back 
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { renderAll(); wake(); nearestGroup(); } });
 // The version this page runs, from its own script tag (bumped with every release), so you can tell an update arrived.
 $("#version").textContent = `Version ${(document.querySelector('script[src*="app.js"]')?.src.match(/v=(\d+)/) || [, "?"])[1]}`;
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=132").catch((e) => console.warn("sw:", e.message));
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=133").catch((e) => console.warn("sw:", e.message));
