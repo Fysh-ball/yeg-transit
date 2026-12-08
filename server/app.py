@@ -1311,6 +1311,10 @@ def city_route(c, db, parts, q):
                 t = st.get(stop[0], d["sched"]) if st else d["sched"]  # a stop the feed does not list stays scheduled
                 if st and stop[0] in st and t is None:
                     continue  # skipped stop
+                # Calgary dates evening predictions a day off (2026-12-07); no bus is 12 h late, so take the nearest day.
+                # ponytail: an hour out on the two clock-change nights if the feed is also a day off then.
+                if t:
+                    t -= round((t - d["sched"]) / 86400) * 86400
                 d["time"], d["live"] = t or d["sched"], bool(st and st.get(stop[0]))
                 if d["time"] >= now - 30:
                     deps.append(d)
