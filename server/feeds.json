@@ -1517,8 +1517,7 @@
    ],
    "licence": "Transcollines conditions d'utilisation (read 2026-11-15): commercial use allowed",
    "credit": "Le présent service intègre des données ouvertes du réseau Transcollines de la MRC des Collines-de-l'Outaouais. La MRC des Collines-de-l'Outaouais n'est pas responsable de l'exactitude de l'information générée par cette application. Dernière mise à jour : {updated}.",
-   "checked": "2026-11-15",
-   "hold": "ships with Ottawa: its box covers downtown Ottawa, where it has stops, so Ottawa phones would get Gatineau buses while OC Transpo is held (dated credit is in)"
+   "checked": "2026-11-15"
   },
   "ynd": {
    "name": "Gatineau",
@@ -1539,8 +1538,7 @@
    ],
    "licence": "STO conditions d'utilisation (read 2026-11-15): commercial use allowed",
    "credit": "Le présent service intègre les données ouvertes fournies par la Société de transport de l'Outaouais (STO). La STO n'est pas responsable de l'exactitude de l'information générée par cette application. Dernière mise à jour : {updated}.",
-   "checked": "2026-11-15",
-   "hold": "ships with Ottawa: its box covers downtown Ottawa, where it has stops, so Ottawa phones would get Gatineau buses while OC Transpo is held (dated credit is in)"
+   "checked": "2026-11-15"
   },
   "yul": {
    "name": "Montréal",
@@ -1647,10 +1645,12 @@
     45.57,
     -75.26
    ],
-   "licence": "City of Ottawa Open Data Terms of Use (named by OC Transpo; page not readable 2026-11-15)",
-   "credit": "Transit data from OC Transpo.",
-   "checked": "2026-11-15",
-   "hold": "terms not found 2026-11-15"
+   "rt": {
+    "api": "https://nextrip-public-api.developer.azure-api.net/"
+   },
+   "licence": "Open Government Licence – City of Ottawa 2.0 (the City's open data portal lists OC Transpo Schedules; read 2026-12-07): copy, publish, distribute; attribution required; no City names, crests or logos as endorsement",
+   "credit": "Contains information licensed under the Open Government Licence – City of Ottawa.",
+   "checked": "2026-12-07"
   },
   "blv": {
    "name": "Belleville",

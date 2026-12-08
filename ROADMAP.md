@@ -43,4 +43,4 @@ on our box at a public address. (Outreach to Eastside Urbanism, makers of Transi
    - [x] Winnipeg, scheduled times: PDDL file inside the GTFS zip (read 2026-12-07).
    - [ ] Vancouver (TransLink): schedule may be redistributed free with its legend shown prominently and none of its marks, but
      using it means indemnifying TransLink (owner call); live times need a developer key.
-   - [ ] Ottawa (OC Transpo): read the City of Ottawa open data licence.
+   - [x] Ottawa, Gatineau, Transcollines, scheduled times: Open Government Licence - City of Ottawa 2.0 (2026-12-07). OC Transpo live times need a developer key.
