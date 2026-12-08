@@ -347,16 +347,36 @@ CGYLIVE, CGYVEH = CgyLive(), CgyVeh()
 
 
 def redate(raw):
-    """Calgary dates evening predictions a day off (2026-12-07), and the planner then moves tomorrow's run to today. A time
-    a day from the feed's own stamp goes back to it (real ones are within hours); nothing else changes."""
-    f, moved = gtfs_realtime_pb2.FeedMessage(), False
+    """Calgary's trip updates for the planner, dated so they land on today's run. Calgary dates evening predictions a day
+    off (2026-12-07; real ones are within hours of the feed's own stamp) and names no service date, so the planner takes
+    the UTC date: tomorrow's run after 18:00. Each trip near the stamp gets its date from the timetable."""
+    f, moved, undated = gtfs_realtime_pb2.FeedMessage(), False, []
     f.ParseFromString(raw)
     for e in f.entity:
+        first = None  # (stop, predicted time) of the first one near the stamp
         for u in e.trip_update.stop_time_update:
             for ev in (u.arrival, u.departure):
-                days = round((ev.time - f.header.timestamp) / 86400) if ev.time else 0
+                if not ev.time:
+                    continue
+                days = round((ev.time - f.header.timestamp) / 86400)
                 if days in (-1, 1):
                     ev.time, moved = ev.time - days * 86400, True
+                if not first and abs(ev.time - f.header.timestamp) < 43200:
+                    first = (u.stop_id, ev.time)
+        if first and not e.trip_update.trip.start_date:
+            undated.append((e.trip_update.trip, *first))
+    if undated:
+        try:
+            db = sqlite3.connect(f"file:{city_db('cgy')}?mode=ro", uri=True)
+            try:
+                for trip, stop, when in undated:
+                    row = db.execute("SELECT dep FROM stop_times WHERE trip_id=? AND stop_id=?", (trip.trip_id, stop)).fetchone()
+                    if row:  # time minus timetable seconds is the service day's midnight, give or take the delay: noon names it
+                        trip.start_date, moved = datetime.fromtimestamp(when - row[0] + 43200, TZ).strftime("%Y%m%d"), True
+            finally:
+                db.close()
+        except sqlite3.Error as e:  # no timetable yet: serve the feed undated rather than nothing
+            print("planner feed left undated:", repr(e), file=sys.stderr)
     return f.SerializeToString() if moved else raw
 
 
@@ -1417,7 +1437,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.json({"error": "server error"}, 500)
 
     def gtfsrt(self, q):
-        """The trip updates as the city sent them (Calgary's day-off dates put right), for our own trip planner (Bramble). Tailnet only: the public host and the
+        """The trip updates as the city sent them (Calgary's re-dated), for our own trip planner (Bramble). Tailnet only: the public host and the
         Cloudflare tunnel add cf-* or x-forwarded-for headers to every request, so any request carrying one is refused.
         503 when the copy is older than 120 s or empty: the planner must never plan on a stale or cut-short feed."""
         if any(k.lower().startswith("cf-") or k.lower() == "x-forwarded-for" for k in self.headers.keys()):

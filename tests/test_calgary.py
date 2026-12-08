@@ -411,7 +411,7 @@ if __name__ == "__main__":
 
 
 class RawTripUpdates(unittest.TestCase):
-    """/api/gtfsrt/tripupdates: the city's own bytes unless a date is a day off, for the trip planner. Tailnet only, never stale."""
+    """/api/gtfsrt/tripupdates: the city's own bytes unless a date is wrong or missing, for the trip planner. Tailnet only, never stale."""
     def get(self, headers=None, city="cgy"):
         import http.client, threading
         srv = app.ThreadingHTTPServer(("127.0.0.1", 0), app.Handler)
@@ -445,6 +445,24 @@ class RawTripUpdates(unittest.TestCase):
             f = g.FeedMessage(); f.ParseFromString(body)
             u = f.entity[0].trip_update.stop_time_update[0]
             self.assertEqual((st, u.departure.time, u.HasField("arrival")), (200, ts + 240, False))
+
+    def test_each_trip_reaches_the_planner_with_its_service_date(self):
+        # no start_date: the planner takes the UTC date, tomorrow's run after 18:00 in Calgary (2026-12-07)
+        from google.transit import gtfs_realtime_pb2 as g
+        tmp = tempfile.TemporaryDirectory(); self.addCleanup(tmp.cleanup)
+        zp, path = os.path.join(tmp.name, "z.zip"), os.path.join(tmp.name, "c.db")
+        build(zp); app.import_gtfs(zp, path)
+        db = sqlite3.connect(path)
+        db.execute("INSERT INTO stop_times VALUES('night','6451',?,NULL,1)", (24 * 3600 + 1800,)); db.commit(); db.close()
+        for trip, when in (("t1", datetime(2026, 11, 10, 8, 2)), ("night", datetime(2026, 11, 11, 0, 33))):  # 00:33 still belongs to the 10th
+            when = int(when.replace(tzinfo=app.TZ).timestamp())
+            _, live = self.held(10)
+            live.raw = feed(trip, "6451", when, when - 300)
+            with mock.patch.object(app, "CITIES", {"cgy"}), mock.patch.object(app, "CGYLIVE", live), \
+                    mock.patch.object(app, "CGY_DB", path), mock.patch.object(app.CgyLive, "refresh", lambda self: None):
+                st, body, _ = self.get()
+            f = g.FeedMessage(); f.ParseFromString(body)
+            self.assertEqual((st, f.entity[0].trip_update.trip.start_date), (200, "20261110"), (trip, when))
 
     def test_503_when_stale_or_empty_and_400_for_an_unknown_city(self):
         _, live = self.held(200)
