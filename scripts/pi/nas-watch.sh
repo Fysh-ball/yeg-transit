@@ -1,16 +1,16 @@
 #!/bin/sh
-# TrueNAS watches the Pi's live-times check (yeg-check.sh), so a dead Pi pages too: the Pi's own dead-man dies
-# with it. TrueNAS dying is caught by the hc-ping it already sends every 5 min (owner's choice, 2026-10-30).
+# TrueNAS watches bus-pi's live-times check (yeg-check.sh, Artemis CT 231), so a dead container or Artemis pages too:
+# its own dead-man dies with it. TrueNAS dying is caught by the hc-ping it already sends every 5 min (owner's choice, 2026-10-30).
 # Every 15 min from a TrueNAS cron job (midclt, as Apollo: survives updates, unlike /etc on the boot environment).
 #   nas-watch.sh [--dry-run]
-# One alert when the last run is over 30 min old or hermes doesn't answer, one more when it recovers. Alerts go to
+# One alert when the last run is over 30 min old or CT 231 doesn't answer, one more when it recovers. Alerts go to
 # Lumi's app through the alert spool (the owner stopped reading Telegram, 2026-10-30).
 DIR=$(cd "$(dirname "$0")/../.." && pwd)
 STATE=$DIR/.pi-watch
 LATCH=$STATE/latch  # present while paged and not yet recovered
 LOG=$STATE/log
-KEY=/mnt/Playground/Apollo-home/.ssh/claude_agent_truenas  # the key cron job 43 uses to reach hermes
-PI=${PI-Apollo@100.64.0.10}
+KEY=/mnt/Playground/Apollo-home/.ssh/claude_agent_truenas  # on CT 231 this key can only read the stamp (forced command)
+PI=${PI-root@100.64.0.22}
 STALE_MIN=${STALE_MIN-30}
 DRY=0; [ "$1" = "--dry-run" ] && DRY=1
 
@@ -27,15 +27,15 @@ notify() {
 stamp() { timeout 30 ssh -n -i "$KEY" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=10 "$PI" \
   'stat -c %Y /var/lib/yeg-check/last-run' 2>&1; }
 last=$(stamp); s=$?
-# Once more 3 min later: a night kernel reboot (kernel-cve-patch, hermes 03:15) is down about 2 min, not a dead Pi.
+# Once more 3 min later: a short reboot is not a dead server.
 [ "$s" = 0 ] || { sleep "${RETRY-180}"; last=$(stamp); s=$?; }
 case "$last" in
-  ''|*[!0-9]*) bad="TrueNAS can't read the Pi's live-times check (ssh exit $s: $(echo "$last" | tail -n1 | cut -c1-200))" ;;
+  ''|*[!0-9]*) bad="TrueNAS can't read bus-pi's live-times check (ssh exit $s: $(echo "$last" | tail -n1 | cut -c1-200))" ;;
   *) age=$(( ($(date +%s) - last) / 60 ))
-     [ "$age" -gt "$STALE_MIN" ] && bad="the Pi's live-times check last landed $age min ago, seen from TrueNAS" ;;
+     [ "$age" -gt "$STALE_MIN" ] && bad="bus-pi's live-times check last landed $age min ago, seen from TrueNAS" ;;
 esac
 if [ -z "$bad" ]; then
-  [ -e "$LATCH" ] && notify "the Pi's live-times check is landing again, seen from TrueNAS" ok && { [ "$DRY" = 1 ] || rm -f "$LATCH"; }
+  [ -e "$LATCH" ] && notify "bus-pi's live-times check is landing again, seen from TrueNAS" ok && { [ "$DRY" = 1 ] || rm -f "$LATCH"; }
   log "OK ${age} min"
   exit 0
 fi
