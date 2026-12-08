@@ -18,9 +18,7 @@ with sync_playwright() as p:
     if not info:
         page.screenshot(path=f"shots/{code}-card.png")
         print(f"FAIL: {code} is not served"); sys.exit(1)
-    if not page.locator("#near").is_visible():
-        page.click("#add-btn")
-    page.click("#near")
+    page.click("#ob-near")  # a first visit: "Near me now"
     add = page.locator("#results [data-add]").first
     add.wait_for(timeout=20000)
     stop = add.get_attribute("data-add")
@@ -30,11 +28,21 @@ with sync_playwright() as p:
     with page.expect_response(lambda r: "/departures" in r.url, timeout=30000) as got:
         add.click()
     deps = got.value.json().get("departures", [])
+    done = page.get_by_role("button", name="Show my bus")
+    for _ in range(4):  # the setup questions: routes, walk, what the stop is for
+        page.wait_for_timeout(1000)
+        if done.is_visible():
+            done.click()
+            break
+        page.locator('[data-wiz="1"], [data-wiz-group=""], [data-walk="0"]').first.click()
     page.wait_for_timeout(2500)
     page.screenshot(path=f"shots/{code}-card.png")
     print("stop", stop[:120], "|", len(deps), "departures")
     if not deps:
         fail.append("no departures on the card")
+    note = page.locator("#updated").inner_text()
+    if code == "ywg" and "publish live times" in note:  # Winnipeg Transit does publish them, in a service we don't read yet
+        fail.append(f"wrong claim under the card: {note}")
     sources = page.locator(".sources li").all_text_contents()
     if info["credit"] not in sources:
         fail.append(f"credit line missing under Data sources: {info['credit']}")
