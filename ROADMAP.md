@@ -42,5 +42,7 @@ on our box at a public address. (Outreach to Eastside Urbanism, makers of Transi
    - [x] Calgary evening times shown a day late (the City feed misdates them): read as today (2f98993).
    - [x] Winnipeg, scheduled times: PDDL file inside the GTFS zip (read 2026-12-07).
    - [ ] Vancouver (TransLink): schedule may be redistributed free with its legend shown prominently and none of its marks, but
-     using it means indemnifying TransLink (owner call); live times need a developer key.
+     using it means indemnifying TransLink; live times need a developer key. Skipped (owner 2026-12-07).
+   - York Region: its timetable now needs a request form; skipped for now (owner 2026-12-07). Our copy ends 2026-12-19,
+     after which its stops say the timetable ended (c7b353e).
    - [x] Ottawa, Gatineau, Transcollines, scheduled times: Open Government Licence - City of Ottawa 2.0 (2026-12-07). OC Transpo live times need a developer key.
