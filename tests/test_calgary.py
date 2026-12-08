@@ -411,7 +411,7 @@ if __name__ == "__main__":
 
 
 class RawTripUpdates(unittest.TestCase):
-    """/api/gtfsrt/tripupdates: the city's own bytes, for the trip planner. Tailnet only, never stale."""
+    """/api/gtfsrt/tripupdates: the city's own bytes unless a date is a day off, for the trip planner. Tailnet only, never stale."""
     def get(self, headers=None, city="cgy"):
         import http.client, threading
         srv = app.ThreadingHTTPServer(("127.0.0.1", 0), app.Handler)
@@ -432,6 +432,19 @@ class RawTripUpdates(unittest.TestCase):
             st, body, r = self.get()
         self.assertEqual((st, body), (200, raw))
         self.assertEqual(r.getheader("X-Feed-Timestamp"), str(live.ts))
+
+    def test_a_time_stamped_a_day_off_reaches_the_planner_dated_today(self):
+        from google.transit import gtfs_realtime_pb2 as g
+        ts = int(time.time()) - 10
+        for off in (86400, -86400):
+            _, live = self.held(10)
+            live.raw = feed("t1", "6451", ts + off + 240, ts)
+            with mock.patch.object(app, "CITIES", {"cgy"}), mock.patch.object(app, "CGYLIVE", live), \
+                    mock.patch.object(app.CgyLive, "refresh", lambda self: None):
+                st, body, _ = self.get()
+            f = g.FeedMessage(); f.ParseFromString(body)
+            u = f.entity[0].trip_update.stop_time_update[0]
+            self.assertEqual((st, u.departure.time, u.HasField("arrival")), (200, ts + 240, False))
 
     def test_503_when_stale_or_empty_and_400_for_an_unknown_city(self):
         _, live = self.held(200)

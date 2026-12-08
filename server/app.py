@@ -346,6 +346,20 @@ class CgyVeh(CgyLive):
 CGYLIVE, CGYVEH = CgyLive(), CgyVeh()
 
 
+def redate(raw):
+    """Calgary dates evening predictions a day off (2026-12-07), and the planner then moves tomorrow's run to today. A time
+    a day from the feed's own stamp goes back to it (real ones are within hours); nothing else changes."""
+    f, moved = gtfs_realtime_pb2.FeedMessage(), False
+    f.ParseFromString(raw)
+    for e in f.entity:
+        for u in e.trip_update.stop_time_update:
+            for ev in (u.arrival, u.departure):
+                days = round((ev.time - f.header.timestamp) / 86400) if ev.time else 0
+                if days in (-1, 1):
+                    ev.time, moved = ev.time - days * 86400, True
+    return f.SerializeToString() if moved else raw
+
+
 # BC Transit's live feeds, keyless. One copy with no operatorIds holds every BC town (measured 2026-11-15: 109 trips over 7
 # towns at midnight, trip ids matching the static feeds), so one shared poll serves them all, asked only when a rider asks.
 # BC Transit publishes no rate limit (unknown): one call per 30 s, at most 3000 a day per feed. Used only by towns whose
@@ -1403,7 +1417,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.json({"error": "server error"}, 500)
 
     def gtfsrt(self, q):
-        """The trip updates as the city sent them, for our own trip planner (Bramble). Tailnet only: the public host and the
+        """The trip updates as the city sent them (Calgary's day-off dates put right), for our own trip planner (Bramble). Tailnet only: the public host and the
         Cloudflare tunnel add cf-* or x-forwarded-for headers to every request, so any request carrying one is refused.
         503 when the copy is older than 120 s or empty: the planner must never plan on a stale or cut-short feed."""
         if any(k.lower().startswith("cf-") or k.lower() == "x-forwarded-for" for k in self.headers.keys()):
@@ -1414,6 +1428,7 @@ class Handler(SimpleHTTPRequestHandler):
         elif city == "cgy" and "cgy" in CITIES:
             CGYLIVE.refresh()
             raw, ts, n = CGYLIVE.raw, CGYLIVE.ts, len(CGYLIVE.trips)
+            raw = raw and redate(raw)
         else:
             return self.json({"error": "city must be yeg or cgy"}, 400)
         if not raw or not n or time.time() - ts > 120:
