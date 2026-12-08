@@ -18,8 +18,9 @@ GitHub: main ──(push main:release)──> release ──> Cloudflare Pages �
 - **`main`** is where work lands. CI (`.github/workflows/test.yml`) runs the tests on every push.
 - **`release`** is what the public site serves. Cloudflare Pages rebuilds yegbus.com whenever
   it moves, so pushing `main` alone changes nothing people see.
-- **The API servers** are the same Docker image on two machines. `scripts/deploy.sh` ships to one
-  machine per run; `functions/api/[[path]].js` tries the Pi first and TrueNAS second, so either
+- **The API servers** are the same Docker image in two containers on one Proxmox host (CT 200 `bus.fysh.site`,
+  CT 231 `bus-pi.fysh.site`, which keeps its old name). `scripts/deploy-artemis.sh` ships to one per run;
+  `functions/api/[[path]].js` tries `bus-pi` first and `bus` second, so either
   can go down without breaking the site. If both are down, phones still show their saved timetables.
 
 ## 2. Run it on your own computer
@@ -71,8 +72,8 @@ Run the tests:
    and commit.
 
    ```sh
-   scripts/deploy.sh                                     # TrueNAS, from scripts/deploy.conf
-   DEPLOY_CONF=scripts/deploy-hermes.conf scripts/deploy.sh   # the Pi
+   scripts/deploy-artemis.sh        # CT 200, bus.fysh.site
+   scripts/deploy-artemis.sh 231    # bus-pi.fysh.site
    ```
 
 3. Publish the site: `git push origin main:release`. The Cloudflare Pages build can take several minutes.
@@ -82,14 +83,14 @@ Run the tests:
    yegbus.com with ETS's own feed and must end `0 wrong`. It also runs every 15 minutes from a
    systemd user timer (`yeg-check.timer`, as `check_live.py --page`) and pops up a desktop
    notification: "YEG BUS TIMES WRONG" once per stop and route per 6 h, "yegbus.com unreachable"
-   when the site or ETS didn't answer twice. The Pi runs the same check so it doesn't need the laptop on:
-   `scripts/pi/` (deploy.sh copies it; install once with `sudo cp scripts/pi/*.service scripts/pi/*.timer
-   /etc/systemd/system/ && sudo systemctl enable --now yeg-check.timer yeg-check-deadman.timer`). It sends
+   when the site or ETS didn't answer twice. CT 231 runs the same check so it doesn't need the laptop on:
+   `scripts/pi/` (`deploy-artemis.sh 231` installs it; enable once with
+   `systemctl enable --now yeg-check.timer yeg-check-deadman.timer`). It sends
    wrong times to Lumi's app (the alert spool, via `scripts/pi/spool-notify`), and its dead-man sends one if no check has landed in 30 min. TrueNAS sends the
-   same if the Pi itself is down: `scripts/pi/nas-watch.sh`, from TrueNAS cron job 57 (as Apollo, every 15 min).
+   same if that container is down: `scripts/pi/nas-watch.sh`, from TrueNAS cron job 57 (as Apollo, every 15 min).
 
-Rolling back: every `deploy.sh` run prints a `rollback:` line, which restarts the previous image
-(`yeg-transit:prev`) on that server. For the site, push the previous commit to `release`:
+Rolling back: in the container, tag `yeg-transit:prev` as `yeg-transit:latest` and run `docker compose up -d yeg-transit`
+(`deploy.sh`, for other servers, prints that line itself). For the site, push the previous commit to `release`:
 `git push -f origin <old-sha>:release`.
 
 ## 5. Set things up from scratch
