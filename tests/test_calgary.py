@@ -449,3 +449,11 @@ class DatedCredit(unittest.TestCase):
             with mock.patch.object(app, "city_db", lambda c: db), mock.patch.dict(app.FEEDS, ynd=dated):
                 self.assertEqual(app.credit("ynd"), "Données de la STO. Dernière mise à jour : 2026-11-03.")
                 self.assertNotIn("{", app.credit("yyj"))  # a credit without the placeholder is left alone
+
+
+class TimeZones(unittest.TestCase):
+    def test_every_city_uses_a_zone_name_the_server_image_has(self):
+        # 2026-12-07: Ottawa's "Canada/Eastern" works on a laptop and is missing in the image, so every request got 400
+        with open(os.path.join(os.path.dirname(__file__), "..", "server", "feeds.json"), encoding="utf-8") as f:
+            feeds = json.load(f)["cities"]
+        self.assertEqual({c: v["tz"] for c, v in feeds.items() if not v["tz"].startswith("America/")}, {})
