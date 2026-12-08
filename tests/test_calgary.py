@@ -99,6 +99,16 @@ class CalgaryLive(unittest.TestCase):
         self.assertEqual([(x["time"], x["live"]) for x in d["departures"]], [(sched + 240, True)])
         self.assertEqual(d["live_age"], 10)
 
+    def test_a_prediction_stamped_a_day_off_is_read_as_today(self):
+        # 2026-12-07 17:51 Calgary: the feed dated 1,222 of 1,265 trips exactly a day ahead, buses already on the road
+        sched = self.now + 300
+        for off in (86400, -86400):
+            self.live.__init__()
+            with mock.patch.object(app, "fetch", lambda u, t: io.BytesIO(feed("t1", "6451", sched + off + 240, self.now - 10))):
+                d = self.ask()
+            self.assertEqual([(x["time"], x["live"]) for x in d["departures"]], [(sched + 240, True)], off)
+            self.host.at = 0
+
     def test_a_skipped_stop_is_dropped(self):
         with mock.patch.object(app, "fetch", lambda u, t: io.BytesIO(feed("t1", "6451", 0, self.now, skip=True))):
             self.assertEqual(self.ask()["departures"], [])
