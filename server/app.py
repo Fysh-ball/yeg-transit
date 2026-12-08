@@ -1320,7 +1320,10 @@ def city_route(c, db, parts, q):
                     deps.append(d)
             deps.sort(key=lambda d: d["time"])
             age = now - live.ts if live.ts and live.trips else None
-            return {"stop": {**city_stop(c, stop), "where": "", "snow": {"event": False}}, "now": now,
+            # Past the timetable's last service day (a feed we can't refresh, York 2026-12-07): say so, not "no buses".
+            last = None if deps else db.execute("SELECT max(date) FROM service_dates").fetchone()[0]
+            ended = {"ended": f"{last[:4]}-{last[4:6]}-{last[6:]}"} if last and last < datetime.fromtimestamp(now, tz).strftime("%Y%m%d") else {}
+            return {**ended, "stop": {**city_stop(c, stop), "where": "", "snow": {"event": False}}, "now": now,
                     "live_age": age if age is not None and age <= CgyLive.STALE else None,
                     "departures": deps[:min(int(q.get("n", 8)), 30)], "alerts": []}, 0
         if parts[2] == "timetable":
