@@ -1,7 +1,7 @@
 // Bump ?v= here, in index.html and in app.js (sw register) with CACHE: Cloudflare edge-caches JS for 4 h.
 // App shell cached for offline start; /api is always network (the page falls back to its saved timetables).
-const CACHE = "yeg-v130";
-const SHELL = ["./", "index.html", "style.css?v=130", "app.js?v=130", "manifest.webmanifest", "icon.svg", "cookie.svg"];
+const CACHE = "yeg-v131";
+const SHELL = ["./", "index.html", "style.css?v=131", "app.js?v=131", "manifest.webmanifest", "icon.svg", "cookie.svg"];
 
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener("activate", (e) => e.waitUntil(
