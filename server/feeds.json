@@ -1039,10 +1039,9 @@
     50.02,
     -96.88
    ],
-   "licence": "not found (winnipegtransit.com has no open-data terms page, 2026-11-15)",
+   "licence": "Open Data Commons Public Domain Dedication and Licence (PDDL) v1.0: the LICENCE file inside the GTFS zip, read 2026-12-07; no conditions",
    "credit": "Transit data from Winnipeg Transit.",
-   "checked": "2026-11-15",
-   "hold": "terms unconfirmed: no licence found for the GTFS; not served until confirmed"
+   "checked": "2026-12-07"
   },
   "yqr": {
    "name": "Regina",

@@ -39,4 +39,8 @@ on our box at a public address. (Outreach to Eastside Urbanism, makers of Transi
    - Users, measured 2026-12-07 (Cloudflare Web Analytics, bots removed, 1-in-10 sample, includes our own checks):
      about 200 visits in the 30 days from 2026-11-08 on canadabus.org + yegbus.com (about 7 a day), about 70 of them
      from Canada (about 2 a day). One sampled visit came from Google.
-   - [ ] Vancouver (TransLink), Ottawa (OC Transpo), Winnipeg Transit: read the licences.
+   - [x] Calgary evening times shown a day late (the City feed misdates them): read as today (2f98993).
+   - [x] Winnipeg, scheduled times: PDDL file inside the GTFS zip (read 2026-12-07).
+   - [ ] Vancouver (TransLink): schedule may be redistributed free with its legend shown prominently and none of its marks, but
+     using it means indemnifying TransLink (owner call); live times need a developer key.
+   - [ ] Ottawa (OC Transpo): read the City of Ottawa open data licence.
