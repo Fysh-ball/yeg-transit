@@ -181,13 +181,13 @@ async function loadWeather() {
   try { wx = await api(city === "yeg" ? "weather" : `weather?${cq(city).slice(1)}`); } catch (e) { console.warn("weather:", e.message); }
   showWeather();
 }
-// Trips the agency called off, crossed out until their timetable time passes. In the grouped list, one row per route and direction.
-function cancelledRow(ds) {
+// Trips the agency called off, or that a notice closes this stop to, crossed out until their time passes. In the grouped list, one row per route and direction.
+function offRow(ds) {
   const d = ds[0], also = ds.slice(1).map((x) => `<s>${clock(x.time)}</s>`).join(", ");
   return `<div class="grp cancelled"><div class="dep"><span class="route" style="--len:${routeLabel(d.route).length}">${esc(routeLabel(d.route))}</span>
-    <span class="head"><s>${esc(headLabel(d.headsign, d.route))}</s>${also ? `<span class="then">also ${also}</span>` : ""}</span><span class="when"><s>${clock(d.time)}</s><small>cancelled</small></span></div></div>`;
+    <span class="head"><s>${esc(headLabel(d.headsign, d.route))}</s>${also ? `<span class="then">also ${also}</span>` : ""}</span><span class="when"><s>${clock(d.time)}</s><small>${d.closed ? "stop closed" : "cancelled"}</small></span></div></div>`;
 }
-// Buses that run fill the card's count, and the soonest leads. Cancelled ones sit among them by time, never first, never counted.
+// Buses that run fill the card's count, and the soonest leads. Crossed-out ones sit among them by time, never first, never counted.
 function card(s, run, off, one, many) {
   const pick = (n) => {
     const on = run.slice(0, n), last = run.length > n ? on.at(-1).time : Infinity;
@@ -198,10 +198,10 @@ function card(s, run, off, one, many) {
   const html = (all ? pick(Infinity) : few).map((u) => u.html).join("");
   return html && `<div class="deps">${html}</div>` + (more > 0 ? `<button class="more-routes" data-more="${esc(s.id)}" aria-expanded="${all}">${all ? `Show fewer ${many}` : `Show ${more} more ${more > 1 ? many : one}`}</button>` : "");
 }
-function grouped(s, list, now, cancelled = []) {
+function grouped(s, list, now, crossed = []) {
   const walk = walkOf(s) * 60, groups = new Map();
   const keep = list.filter((d) => !(s.only && !s.only.includes(d.route)) && !(walk && d.time - walk < now));
-  const off = cancelled.filter((d) => d.time >= now && !(s.only && !s.only.includes(d.route)));
+  const off = crossed.filter((d) => d.time >= now && !(s.only && !s.only.includes(d.route)));
   const note = keep.length || !off.length ? "" : none(s, list);
   if (s.list === "time") return note + byTime(s, keep.sort((a, b) => a.time - b.time), off, now);
   for (const d of keep) {
@@ -227,10 +227,10 @@ function grouped(s, list, now, cancelled = []) {
   });
   const lines = new Map();
   for (const d of off) {
-    const key = `${s.id}|${d.route}|${d.headsign}`;
-    lines.set(key, [...(lines.get(key) || []), d]);
+    const line = `${s.id}|${d.route}|${d.headsign}`, why = `${line}|${!!d.closed}`;
+    lines.set(why, { key: line, ds: [...(lines.get(why)?.ds || []), d] });
   }
-  return note + card(s, run, [...lines].map(([key, ds]) => ({ key, time: ds[0].time, html: cancelledRow(ds) })), "route", "routes");
+  return note + card(s, run, [...lines.values()].map(({ key, ds }) => ({ key, time: ds[0].time, html: offRow(ds) })), "route", "routes");
 }
 // "All by time": one list, soonest first, across the stop's chosen routes; "Buses to show" counts buses here.
 function byTime(s, ds, off, now) {
@@ -238,7 +238,7 @@ function byTime(s, ds, off, now) {
     const r = row(d, now, walkOf(s), s.id);
     return { time: d.time, html: `<div class="grp">${i ? r : r.replace('class="dep', 'class="dep lead').replace(/<\/div>$/, wave(s, d, now) + "</div>")}</div>` };
   });
-  return card(s, run, off.map((d) => ({ time: d.time, html: cancelledRow([d]) })), "bus", "buses");
+  return card(s, run, off.map((d) => ({ time: d.time, html: offRow([d]) })), "bus", "buses");
 }
 
 // Wave under the lead bus: full when it's time to go, filling over the last 15 minutes. Drawn by drawWaves().
@@ -449,7 +449,7 @@ async function renderStop(s, el) {
     save();
     const xf = await x;
     body = alertBox(s, d.alerts || []) + snowLine(d.stop.snow, s.name) + (xf?.error ? `<p class="note">Can't check your change to ${esc(routeLabel(s.xfer.to))} right now.</p>` : xf ? xferLine(s, xf, d.now) : "") +
-      (d.ended ? endedNote(s) : grouped(s, d.departures, d.now, d.cancelled) || none(s, d.departures));
+      (d.ended ? endedNote(s) : grouped(s, d.departures, d.now, [...(d.cancelled || []), ...(d.closed || [])].sort((a, b) => a.time - b.time)) || none(s, d.departures));
     el.toggleAttribute("data-ended", !!d.ended);
     if (d.live_age == null) delete el.dataset.live; // ETS never answered since the server started: nothing here is live
     else el.dataset.live = d.live_age > 120 ? now - d.live_age : now; // ETS's feed itself stalled: the stale pill says so
@@ -1405,4 +1405,4 @@ window.addEventListener("pageshow", (e) => e.persisted && renderAll()); // back 
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { renderAll(); wake(); nearestGroup(); } });
 // The version this page runs, from its own script tag (bumped with every release), so you can tell an update arrived.
 $("#version").textContent = `Version ${(document.querySelector('script[src*="app.js"]')?.src.match(/v=(\d+)/) || [, "?"])[1]}`;
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=135").catch((e) => console.warn("sw:", e.message));
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=136").catch((e) => console.warn("sw:", e.message));
