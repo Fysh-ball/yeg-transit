@@ -98,6 +98,9 @@ input {
 .when .here { width: fit-content; margin: 3px 0 0 auto; padding: 2px 9px; border-radius: 999px; background: var(--accent); color: var(--accent-text); font-weight: 700; }
 .when .go { background: var(--text); color: var(--bg); } /* time to walk out the door */
 .when .live { color: var(--live); }
+.cancelled .route { background: var(--card-2); color: var(--muted); }
+.cancelled .head, .cancelled .when { color: var(--muted); }
+.board .cancelled { display: none; }
 .when .live::before {
   content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor;
   animation: pulse 2s ease-in-out infinite;
