@@ -1,5 +1,5 @@
 """yeg-transit server: ETS GTFS in SQLite, live TripUpdates in memory, small JSON API, static web app."""
-import csv, difflib, io, json, math, random, re, os, sqlite3, sys, threading, time, urllib.request, zipfile
+import csv, difflib, html, io, json, math, random, re, os, sqlite3, sys, threading, time, urllib.request, zipfile
 from datetime import datetime, timedelta
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, urlencode, unquote
@@ -266,6 +266,29 @@ CGY_RT_URL = FEEDS["cgy"]["rt"]["trip_updates"]
 CALGARY_RT = Host("data.calgary.ca (realtime)", 25, 3000)
 
 
+def first_text(t):
+    return t.translation[0].text.strip() if t.translation else ""
+
+
+def stop_notices(feed, words):
+    """Alerts in force now: stop_id -> [{effect, head, text, routes, until}]. words(alert) gives (head, text), or None to leave it out."""
+    now, out = time.time(), {}
+    for e in feed.entity:
+        a = e.alert
+        periods = [(p.start or 0, p.end or float("inf")) for p in a.active_period]
+        if periods and not any(lo <= now < hi for lo, hi in periods):
+            continue
+        said = words(a)
+        if not said:
+            continue
+        item = {"effect": gtfs_realtime_pb2.Alert.Effect.Name(a.effect), "head": said[0], "text": said[1],
+                "routes": sorted({i.route_id for i in a.informed_entity if i.route_id}),
+                "until": max((hi for lo, hi in periods if lo <= now < hi), default=0)}
+        for stop_id in {i.stop_id for i in a.informed_entity if i.stop_id}:
+            out.setdefault(stop_id, []).append(item)
+    return out
+
+
 class CgyLive:
     """Calgary's trip updates: trip_id -> {stop_id: epoch, or None if skipped}. Refreshed on demand, never on a timer."""
     FRESH, STALE = 30, 180  # 180 not 120 (1829, 2026-12-02): Calgary publishes its file up to ~95 s after its header time, and one failed poll holds the next 30 s
@@ -415,6 +438,68 @@ class NoLive(CgyLive):
 NOLIVE = NoLive()
 
 
+def plain(t):
+    """Calgary writes its notices in HTML: the words alone, one line per paragraph or list item."""
+    t = re.sub(r"\s*<li\b[^>]*>\s*", "\n- ", t)
+    t = re.sub(r"</?(?:p|div|ul|ol|br)\b[^>]*>", "\n", t)
+    t = html.unescape(re.sub(r"</?[a-zA-Z][^>]*>", "", t))
+    return "\n".join(line for line in (" ".join(x.split()) for x in t.split("\n")) if line)
+
+
+def city_words(a):
+    """The agency's own words. No title (all of Calgary's, some of BC's): the first line is the title, which the widget shows alone.
+    BC marks some closed stops "no service" without a word; its live feed skips every bus there, so the card says that much."""
+    head, text = plain(first_text(a.header_text)), plain(first_text(a.description_text))
+    if not head:
+        head, _, text = text.partition("\n")
+    if not head and a.effect == gtfs_realtime_pb2.Alert.NO_SERVICE and not any(i.HasField("trip") for i in a.informed_entity):
+        head = "No service at this stop"
+    return (head, text) if head else None
+
+
+# Neither agency publishes a limit (unknown): one call per 5 min, only when a rider asks, so 288 a day at most.
+CALGARY_ALERTS, BCT_ALERTS = Host("data.calgary.ca (alerts)", 300, 300), Host("bct.tmix.se (alerts)", 300, 300)
+
+
+class CgyAlerts(CgyLive):
+    """Notices by stop, in `trips`. FRESH is just over the Host's 300 s gap, or our own gate would refuse every other poll."""
+    FRESH, STALE = 305, 600
+
+    def get(self):
+        return CALGARY_ALERTS.get_bytes(FEEDS["cgy"]["rt"]["alerts"], 20)
+
+    def load(self, f):
+        return stop_notices(f, city_words)
+
+    def ask(self):
+        """Start a poll if one is due. It runs beside the live times, so a slow notice feed adds no wait of its own."""
+        if time.time() - self.fetched < self.FRESH:
+            return None
+        t = threading.Thread(target=self._poll, daemon=True)
+        t.start()
+        return t
+
+    def at(self, stop_id, asked, by):
+        """This stop's notices. With no recent copy, wait for the poll until `by`; if it fails, the held copy still counts."""
+        if asked and time.time() - self.ts > self.STALE:
+            asked.join(max(0, by - time.monotonic()))
+        return self.trips.get(stop_id, [])
+
+
+class BcAlerts(CgyAlerts):
+    def get(self):
+        return BCT_ALERTS.get_bytes(BC_RT.format("alerts"), 20)
+
+
+CGYALERTS, BCALERTS = CgyAlerts(), BcAlerts()
+
+
+def city_alerts(c):
+    if c == "cgy":
+        return CGYALERTS
+    return BCALERTS if FEEDS[c]["agency"] == "BC Transit" and FEEDS[c]["live"] else None
+
+
 def city_zip(c):
     return os.path.join(DATA, FEEDS[c].get("zip", f"{c}.zip"))
 
@@ -550,20 +635,7 @@ class Live:
 
     @staticmethod
     def poll_alerts():
-        feed = feed_of(ALERTS_URL)
-        now, out = time.time(), {}
-        text = lambda t: t.translation[0].text.strip() if t.translation else ""
-        for e in feed.entity:
-            a = e.alert
-            periods = [(p.start or 0, p.end or float("inf")) for p in a.active_period]
-            if periods and not any(lo <= now < hi for lo, hi in periods):
-                continue
-            item = {"effect": gtfs_realtime_pb2.Alert.Effect.Name(a.effect), "head": text(a.header_text),
-                    "text": text(a.description_text), "routes": sorted({i.route_id for i in a.informed_entity if i.route_id}),
-                    "until": max((hi for lo, hi in periods if lo <= now < hi), default=0)}
-            for stop_id in {i.stop_id for i in a.informed_entity if i.stop_id}:
-                out.setdefault(stop_id, []).append(item)
-        return out
+        return stop_notices(feed_of(ALERTS_URL), lambda a: (first_text(a.header_text), first_text(a.description_text)))
 
     def run(self):
         while True:
@@ -759,19 +831,19 @@ def bus_info(db, trip):
     return out
 
 
-def stop_alerts(db, stop_id, code):
-    """ETS alerts naming this stop, one per message (ETS repeats it per route), with the stops it says to use instead."""
+def stop_alerts(db, notices, code=None):
+    """A stop's notices, one per message (agencies repeat it per route). With its code (ETS), also the stops ETS says to use instead."""
     merged = {}
-    for a in LIVE.alerts.get(stop_id, []):
+    for a in notices:
         if 0 < a["until"] < time.time():  # ended since the last good alerts poll (it keeps them if a poll fails)
             continue
-        m = merged.setdefault(a["head"], {**a, "routes": set()})
+        m = merged.setdefault(a["head"] if code else (a["head"], a["text"]), {**a, "routes": set()})
         m["routes"].update(a["routes"])
     out = []
     for m in merged.values():
         routes = sorted({(db.execute("SELECT short FROM routes WHERE route_id=?", (r,)).fetchone() or [r.lstrip("0")])[0]
                          for r in m["routes"]}, key=lambda r: (len(r), r))  # alerts write "056" for route 56
-        codes = dict.fromkeys(c for c in re.findall(r"[#\[](\d{4,5})\b", m["text"]) if c != code)  # "Use ... #1457", "[5295]"
+        codes = dict.fromkeys(c for c in re.findall(r"[#\[](\d{4,5})\b", m["text"]) if code and c != code)  # "Use ... #1457", "[5295]"
         use = [stop_row(r) for c in codes for r in db.execute(f"SELECT * FROM {STOPS} WHERE code=?", (c,))]
         until = m["until"] if m["until"] < time.time() + 366 * 86400 else 0  # "no end" comes as inf or the year 3000
         out.append({"effect": m["effect"], "head": m["head"], "text": m["text"], "routes": routes, "until": int(until), "use": use})
@@ -1342,6 +1414,8 @@ def city_route(c, db, parts, q):
             return {"error": "no such stop"}, 0
         now = int(time.time())
         if parts[2] == "departures":
+            notices, by = city_alerts(c), time.monotonic() + 3  # 3 s, under the edge's 4
+            asked = notices and notices.ask()
             live.refresh()
             deps = []
             for d in scheduled(db, stop[0], now - LATE_MAX, now + 3 * 3600, tz):
@@ -1366,7 +1440,8 @@ def city_route(c, db, parts, q):
             ended = {"ended": f"{last[:4]}-{last[4:6]}-{last[6:]}"} if last and last < datetime.fromtimestamp(now, tz).strftime("%Y%m%d") else {}
             return {**ended, "stop": {**city_stop(c, stop), "where": "", "snow": {"event": False}}, "now": now,
                     "live_age": age if age is not None and age <= CgyLive.STALE else None,
-                    "departures": deps[:min(int(q.get("n", 8)), 30)], "alerts": []}, 0
+                    "departures": deps[:min(int(q.get("n", 8)), 30)],
+                    "alerts": stop_alerts(db, notices.at(stop[0], asked, by)) if notices else []}, 0
         if parts[2] == "timetable":
             hours = min(int(q.get("hours", 30)), 48)
             rows = [[d["sched"], d["route"], d["headsign"], d["color"], d["text_color"]]
@@ -1637,7 +1712,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.json({"stop": {**stop_row(stop), "where": stop_where(db, stop), "snow": stop_snow(stop)}, "now": int(time.time()), "live_age":
                                   int(time.time()) - LIVE.ts if LIVE.ts else None,
                                   "departures": departures(db, stop[0], min(int(q.get("n", 8)), 30)),
-                                  "alerts": stop_alerts(db, stop[0], stop[1])})
+                                  "alerts": stop_alerts(db, LIVE.alerts.get(stop[0], []), stop[1])})
             if parts[2] == "connections":
                 return self.json(connections(db, stop[0], q["route"]), cache=3600)
             if parts[2] == "transfer":

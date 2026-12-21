@@ -365,7 +365,8 @@ function offlineRows(s, now) {
     .map(([time, route, headsign, color, text_color]) => ({ time, route, headsign, color, text_color, live: false }));
 }
 
-// ETS alerts for this stop (closed, moved, detoured), with one tap to save the stop they say to use instead.
+// The agency's notices for this stop (closed, moved, detoured). ETS's come with one tap to save the stop they say to use instead.
+// Outside Edmonton a long one (Calgary lists every turn of a detour) folds under its title, so the buses stay on screen.
 function alertBox(s, alerts) {
   return alerts.map((a) => {
     const routes = a.routes.length ? `${a.routes.length > 1 ? "Routes" : "Route"} ${esc(a.routes.map(routeLabel).join(", "))}` : "";
@@ -375,8 +376,10 @@ function alertBox(s, alerts) {
       const add = { id: u.id, code: u.code, name: u.name, lat: u.lat, lon: u.lon, ...(s.group ? { group: s.group } : {}) };
       return `<button ${saved ? "disabled" : ""} data-add='${esc(JSON.stringify(add))}'>${saved ? "Saved" : "Add"} #${esc(u.code)} ${esc(u.name)}</button>`;
     }).join("");
+    const long = cityOf(s.id) !== "yeg" && a.text.length > 200;
+    const text = !a.text ? "" : long ? `<details><summary>Full notice</summary><p class="lines">${esc(a.text)}</p></details>` : `<p class="lines">${esc(a.text)}</p>`;
     return `<div class="alert"><b>${esc(a.head)}</b>${routes || until ? `<span class="sub">${[routes, until].filter(Boolean).join(" &middot; ")}</span>` : ""}
-      <p>${esc(a.text)}</p>${use}</div>`;
+      ${text}${use}</div>`;
   }).join("");
 }
 
@@ -445,7 +448,10 @@ async function renderStop(s, el) {
   }
   if (offline && smsOk(s)) body += `<a class="sms" href="${smsLink(s)}">Text ${esc(s.code)} to 31100 for live times</a>`;
   const was = el.querySelector(".lead .when")?.textContent;
+  const title = (d) => d.closest(".alert").querySelector("b").textContent;
+  const reading = [...el.querySelectorAll(".alert details[open]")].map(title); // the 30 s refresh must not close a notice being read
   el.innerHTML = stopHead(s) + (editing.has(s.id) ? settingsPanel(s) : "") + body;
+  el.querySelectorAll(".alert details").forEach((d) => { d.open = reading.includes(title(d)); });
   el.classList.toggle("editing", editing.has(s.id));
   const now2 = el.querySelector(".lead .when");
   if (was && now2 && now2.textContent !== was) now2.classList.add("tick"); // the new minute rolls in
@@ -1377,4 +1383,4 @@ window.addEventListener("pageshow", (e) => e.persisted && renderAll()); // back 
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { renderAll(); wake(); nearestGroup(); } });
 // The version this page runs, from its own script tag (bumped with every release), so you can tell an update arrived.
 $("#version").textContent = `Version ${(document.querySelector('script[src*="app.js"]')?.src.match(/v=(\d+)/) || [, "?"])[1]}`;
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=133").catch((e) => console.warn("sw:", e.message));
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=134").catch((e) => console.warn("sw:", e.message));

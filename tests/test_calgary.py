@@ -20,6 +20,9 @@ FILES = {
     "calendar_dates.txt": "service_id,date,exception_type\nWK,20261111,2\nWK,20261121,1\n",
 }
 
+NO_NOTICES = mock.patch("app.city_alerts", lambda c: None)  # test_city_notices.py covers them; here they must not reach the network
+setUpModule, tearDownModule = NO_NOTICES.start, NO_NOTICES.stop
+
 
 def build(path):
     with zipfile.ZipFile(path, "w") as z:
