@@ -21,8 +21,10 @@ export async function onRequest({ request, waitUntil }) {
   if (rule) {
     const [, , name, def, max] = rule, key = new URL(url.origin + url.pathname);
     if (name) key.searchParams.set(name, String(Math.min(parseInt(url.searchParams.get(name), 10) || def, max)));
-    // the one other parameter that changes the answer: without it Calgary would be served Edmonton's buses
-    if (url.pathname === "/api/vehicles" && url.searchParams.get("city") === "cgy") key.searchParams.set("city", "cgy");
+    // The one other parameter that changes the answer: each city gets its own copy. Whether a code exists is the server's call.
+    const city = url.pathname === "/api/vehicles" && url.searchParams.get("city");
+    if (city && !/^[a-z]{3}$/.test(city)) return Response.json({ error: "no such city" }, { status: 404, headers: { "cache-control": "no-store" } });
+    if (city && city !== "yeg") key.searchParams.set("city", city);
     url = key;
   }
   const hit = fresh ? await caches.default.match(url.href) : null;
