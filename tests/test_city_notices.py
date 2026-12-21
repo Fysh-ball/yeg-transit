@@ -141,9 +141,7 @@ class CityNotices(unittest.TestCase):
         self.assertEqual(self.buses("yyj", "100995"), ([], ["a", "b"]))
 
     def test_a_closed_calgary_stop_marks_only_the_routes_named(self):
-        self.bus("a", "74-20800", "4127", 20); self.bus("b", "722-20800", "4127", 40)
-        self.db.execute("UPDATE routes SET route_id='74' WHERE short='74'")  # today's timetable has no suffix
-        self.db.execute("UPDATE trips SET route_id='74' WHERE trip_id='a'")
+        self.bus("a", "74-20803", "4127", 20); self.bus("b", "722-20803", "4127", 40)  # the notice says "74"
         self.assertEqual(self.buses("cgy", "4127"), (["b"], ["a"]))
 
     def test_a_route_goes_with_its_own_stop_in_a_notice_about_several(self):

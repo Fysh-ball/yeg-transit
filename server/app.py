@@ -320,7 +320,8 @@ def closed_to(db, notices, trip, when):
     if not pairs:
         return False
     route = db.execute("SELECT route_id FROM trips WHERE trip_id=?", (trip,)).fetchone()[0]
-    return any(r in ("", route) and t in ("", trip) for r, t in pairs)
+    # Calgary's notices say "74" where its timetable says "74-20803"
+    return any(r in ("", route, route.split("-")[0]) and t in ("", trip) for r, t in pairs)
 
 
 class CgyLive:
