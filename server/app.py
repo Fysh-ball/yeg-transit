@@ -271,23 +271,56 @@ def first_text(t):
     return t.translation[0].text.strip() if t.translation else ""
 
 
+def closed_in_words(text):
+    """The stop numbers a Calgary notice lists as closed: its feed gives no type, only words. Hours of the day in the words
+    ("between 9 a.m. and 3 p.m.") mean part-time, and its period does not say when: none, or buses that do stop get crossed out."""
+    if re.search(r"\d\s*[ap]\.?m\b", text, re.I):
+        return set()
+    out, listing = set(), False
+    for line in text.split("\n"):
+        if re.search(r"\bstops?\b.*\btemporarily closed\b", line, re.I):
+            listing = True
+        elif not re.match(r"-|#|[\w ]+:\s*#", line):  # "- NB 1 ST ... (#7315)", "#8515", "Northbound: #4127, #4126"
+            listing = False
+        if listing:
+            out.update(re.findall(r"#(\d+)", line))
+    return out
+
+
 def stop_notices(feed, words):
-    """Alerts in force now: stop_id -> [{effect, head, text, routes, until}]. words(alert) gives (head, text), or None to leave it out."""
+    """Alerts in force now: stop_id -> [{effect, head, text, routes, until, periods, shut}]. shut: the (route, trip) pairs the
+    stop is closed to, "" for any; empty if the notice does not close it. words(alert) gives (head, text), or None to leave it out."""
     now, out = time.time(), {}
     for e in feed.entity:
         a = e.alert
-        periods = [(p.start or 0, p.end or float("inf")) for p in a.active_period]
-        if periods and not any(lo <= now < hi for lo, hi in periods):
+        periods = [(p.start or 0, p.end or float("inf")) for p in a.active_period] or [(0, float("inf"))]
+        if not any(lo <= now < hi for lo, hi in periods):
             continue
         said = words(a)
         if not said:
             continue
         item = {"effect": gtfs_realtime_pb2.Alert.Effect.Name(a.effect), "head": said[0], "text": said[1],
                 "routes": sorted({i.route_id for i in a.informed_entity if i.route_id}),
-                "until": max((hi for lo, hi in periods if lo <= now < hi), default=0)}
-        for stop_id in {i.stop_id for i in a.informed_entity if i.stop_id}:
-            out.setdefault(stop_id, []).append(item)
+                "until": max((hi for lo, hi in periods if lo <= now < hi)), "periods": periods}
+        listed = closed_in_words("\n".join(said)) if a.effect == gtfs_realtime_pb2.Alert.UNKNOWN_EFFECT else ()
+        shut = {}
+        for i in a.informed_entity:
+            if i.stop_id:
+                pairs = shut.setdefault(i.stop_id, set())
+                if a.effect == gtfs_realtime_pb2.Alert.NO_SERVICE or i.stop_id in listed:
+                    pairs.add((i.route_id, i.trip.trip_id))
+        for stop_id, pairs in shut.items():
+            out.setdefault(stop_id, []).append({**item, "shut": pairs})
     return out
+
+
+def closed_to(db, notices, trip, when):
+    """Whether one of the stop's notices closes it to this trip at this time."""
+    pairs = {p for a in notices if any(lo <= when < hi for lo, hi in a["periods"]) for p in a["shut"]}
+    if not pairs:
+        return False
+    route = db.execute("SELECT route_id FROM trips WHERE trip_id=?", (trip,)).fetchone()[0]
+    return any(r in ("", route) and t in ("", trip) for r, t in pairs)
 
 
 class CgyLive:
@@ -1421,7 +1454,8 @@ def city_route(c, db, parts, q):
             notices, by = city_alerts(c), time.monotonic() + 3  # 3 s, under the edge's 4
             asked = notices and notices.ask()
             live.refresh()
-            deps, cancelled = [], []
+            told = notices.at(stop[0], asked, by) if notices else []
+            deps, cancelled, closed = [], [], []
             for d in scheduled(db, stop[0], now - LATE_MAX, now + 3 * 3600, tz):
                 seq = d.pop("seq")
                 st = live.trip(d["trip"])
@@ -1432,14 +1466,16 @@ def city_route(c, db, parts, q):
                 if st and live.seqs.get(d["trip"], {}).get(stop[0], 0) > seq:  # only a later pass of a loop is left: this one has gone
                     continue
                 t = st.get(stop[0], d["sched"]) if st else d["sched"]  # a stop the feed does not list stays scheduled
-                if st and stop[0] in st and t is None:
-                    continue  # skipped stop
+                skipped = st and stop[0] in st and t is None
                 # Calgary dates evening predictions a day off (2026-12-07); no bus is 12 h late, so take the nearest day.
                 # ponytail: an hour out on the two clock-change nights if the feed is also a day off then.
                 if t:
                     t -= round((t - d["sched"]) / 86400) * 86400
                 d["time"], d["live"] = t or d["sched"], bool(st and st.get(stop[0]))
-                if d["time"] >= now - 30:
+                if closed_to(db, told, d["trip"], d["time"]):  # BC's live feed also skips a closed stop
+                    if d["time"] >= now:
+                        closed.append({**d, "live": False, "closed": True})
+                elif d["time"] >= now - 30 and not skipped:
                     deps.append(d)
             deps.sort(key=lambda d: d["time"])
             age = now - live.ts if live.ts and live.trips else None
@@ -1449,9 +1485,9 @@ def city_route(c, db, parts, q):
             return {**ended, "stop": {**city_stop(c, stop), "where": "", "snow": {"event": False}}, "now": now,
                     "live_age": age if age is not None and age <= CgyLive.STALE else None,
                     "departures": deps[:min(int(q.get("n", 8)), 30)],
-                    # Its own list: the Android widget and older saved pages would show these as buses to catch.
-                    "cancelled": cancelled[:30],
-                    "alerts": stop_alerts(db, notices.at(stop[0], asked, by)) if notices else []}, 0
+                    # Their own lists: the Android widget and older saved pages would show these as buses to catch.
+                    "cancelled": cancelled[:30], "closed": sorted(closed, key=lambda d: d["time"])[:30],
+                    "alerts": stop_alerts(db, told)}, 0
         if parts[2] == "timetable":
             hours = min(int(q.get("hours", 30)), 48)
             rows = [[d["sched"], d["route"], d["headsign"], d["color"], d["text_color"]]

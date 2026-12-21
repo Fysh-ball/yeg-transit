@@ -2,6 +2,8 @@
 import os, sqlite3, tempfile, threading, time, unittest
 from unittest import mock
 
+from google.transit import gtfs_realtime_pb2 as g
+
 from test_calgary import build
 from test_next_stop import app
 
@@ -40,8 +42,42 @@ class CityNotices(unittest.TestCase):
         self.asked.append(url)
         return mock.MagicMock(__enter__=lambda s: self.answer(url), __exit__=lambda *a: False)
 
+    def ask(self, city, stop):
+        return app.city_route(city, self.db, ["stops", f"{city}:{stop}", "departures"], {})[0]
+
     def alerts(self, city, stop):
-        return app.city_route(city, self.db, ["stops", f"{city}:{stop}", "departures"], {})[0]["alerts"]
+        return self.ask(city, stop)["alerts"]
+
+    def bus(self, trip, route, stop, minutes):
+        """A scheduled bus, minutes after now."""
+        tz = app.ZoneInfo("America/Vancouver") if stop == "100995" else app.TZ
+        midnight = next(base for day, base in app.service_days(app.datetime.fromtimestamp(self.now, tz), tz) if day == "20261221")
+        self.db.execute("INSERT OR IGNORE INTO service_dates VALUES('MON','20261221')")
+        self.db.execute("INSERT OR IGNORE INTO routes(route_id, short) VALUES(?,?)", (route, route.split("-")[0]))
+        self.db.execute("INSERT INTO trips(trip_id, route_id, service_id, headsign) VALUES(?,?,'MON','')", (trip, route))
+        self.db.execute("INSERT INTO stop_times(trip_id, stop_id, dep, seq) VALUES(?,?,?,1)", (trip, stop, self.now + minutes * 60 - midnight))
+
+    def buses(self, city, stop):
+        """(trips that run, trips marked closed)"""
+        d = self.ask(city, stop)
+        self.assertTrue(all(x["closed"] and not x["live"] for x in d["closed"]), d["closed"])
+        return [x["trip"] for x in d["departures"]], [x["trip"] for x in d["closed"]]
+
+    def notice(self, effect, *informed, until=0, text="", periods=()):
+        """The feed is one made-up notice about (route, stop, trip), any of them None."""
+        f = g.FeedMessage(); f.header.gtfs_realtime_version = "2.0"; f.header.timestamp = self.now
+        a = f.entity.add(id="1").alert
+        a.effect = g.Alert.Effect.Value(effect)
+        for start, end in periods or [(0, until)]:
+            a.active_period.add(start=start, end=end)
+        for route, stop, trip in informed:
+            i = a.informed_entity.add()
+            if route: i.route_id = route
+            if stop: i.stop_id = stop
+            if trip: i.trip.trip_id = trip
+        if text:
+            a.description_text.translation.add(text=text)
+        self.answer = lambda url: f.SerializeToString()
 
     def test_bc_named_stop_shows_the_agencys_words(self):
         [a] = self.alerts("ycd", "109983")
@@ -99,3 +135,66 @@ class CityNotices(unittest.TestCase):
         t = time.monotonic()
         self.assertEqual(self.alerts("ycd", "109983"), [])
         self.assertLess(time.monotonic() - t, 3.5)
+
+    def test_a_closed_bc_stop_marks_its_buses_and_leaves_none_to_catch(self):
+        self.bus("a", "27-VIC", "100995", 20); self.bus("b", "28-VIC", "100995", 40)
+        self.assertEqual(self.buses("yyj", "100995"), ([], ["a", "b"]))
+
+    def test_a_closed_calgary_stop_marks_only_the_routes_named(self):
+        self.bus("a", "74-20800", "4127", 20); self.bus("b", "722-20800", "4127", 40)
+        self.db.execute("UPDATE routes SET route_id='74' WHERE short='74'")  # today's timetable has no suffix
+        self.db.execute("UPDATE trips SET route_id='74' WHERE trip_id='a'")
+        self.assertEqual(self.buses("cgy", "4127"), (["b"], ["a"]))
+
+    def test_a_route_goes_with_its_own_stop_in_a_notice_about_several(self):
+        self.notice("NO_SERVICE", ("6-VIC", "100995", None), ("7-VIC", "4127", None))
+        self.bus("a", "6-VIC", "100995", 20); self.bus("b", "7-VIC", "100995", 40)
+        self.assertEqual(self.buses("yyj", "100995"), (["b"], ["a"]))
+
+    def test_a_notice_about_one_trip_marks_that_trip_alone(self):
+        self.notice("NO_SERVICE", (None, "100995", "a"), text="CANCELLED")
+        self.bus("a", "8-VIC", "100995", 20); self.bus("b", "8-VIC", "100995", 40)
+        self.assertEqual(self.buses("yyj", "100995"), (["b"], ["a"]))
+
+    def test_a_notice_that_does_not_close_the_stop_marks_nothing(self):
+        self.bus("a", "3-COW", "100995", 20); self.bus("b", "74", "4127", 20)
+        for effect in ("DETOUR", "STOP_MOVED", "OTHER_EFFECT", "ACCESSIBILITY_ISSUE"):
+            with self.subTest(effect=effect):
+                app.BCALERTS.__init__(); app.BCT_ALERTS.at = 0
+                self.notice(effect, ("3-COW", "100995", None), text="Detour in effect.")
+                self.assertEqual(len(self.alerts("yyj", "100995")), 1)
+                self.assertEqual(self.buses("yyj", "100995"), (["a"], []))
+        self.notice("UNKNOWN_EFFECT", ("74", "4127", None), text="<p>Snow detour.</p><p>Stops temporarily closed:</p><p>Northbound: #4126</p>"
+                                                                "<p>Please use the following stops in lieu:</p><p>- #4127</p>")
+        self.assertEqual(len(self.alerts("cgy", "4127")), 1)
+        self.assertEqual(self.buses("cgy", "4127"), (["b"], []))
+
+    def test_calgary_closure_for_some_hours_of_the_day_marks_nothing(self):
+        # Stop 5941, 2026-12-21: one period to December 31, and only the words say the stop is shut 9 to 3
+        self.notice("UNKNOWN_EFFECT", ("5", "4127", None), text="<p>Route 5 will have stop closures.</p><p>Daily closures will occur between 9 a.m. and 3 p.m..</p>"
+                                                               "<p>The following stops will be temporarily closed:</p><p>- NB Edmonton TR @ 1 AV NE (#4127)</p>")
+        self.bus("a", "5", "4127", 20)
+        self.assertEqual(self.buses("cgy", "4127"), (["a"], []))
+
+    def test_a_stop_without_a_notice_marks_nothing(self):
+        self.bus("a", "74", "112", 20)
+        self.assertEqual(self.buses("cgy", "112"), (["a"], []))
+
+    def test_a_bus_due_after_the_notice_ends_stays_normal(self):
+        self.bus("a", "6-VIC", "100995", 20); self.bus("b", "6-VIC", "100995", 40)
+        self.notice("NO_SERVICE", ("6-VIC", "100995", None), until=self.now + 1800)
+        self.assertEqual(self.buses("yyj", "100995"), (["b"], ["a"]))
+
+    def test_back_to_back_periods_count_as_one_closure(self):
+        self.bus("a", "3-COM", "100995", 20); self.bus("b", "3-COM", "100995", 40)
+        self.notice("NO_SERVICE", ("3-COM", "100995", None), periods=((0, self.now + 1800), (self.now + 1800, self.now + 9000)))
+        self.assertEqual(self.buses("yyj", "100995"), ([], ["a", "b"]))
+
+    def test_a_bus_the_live_feed_skips_at_a_closed_stop_is_marked_not_hidden(self):
+        self.bus("a", "27-VIC", "100995", 20); self.bus("b", "74", "112", 20)
+        live = app.CgyLive()
+        live.refresh = lambda: None
+        live.ts, live.trips = self.now, {"a": {"100995": None}, "b": {"112": None}}
+        with mock.patch.object(app, "city_live", lambda c: (live, app.NOLIVE)):
+            self.assertEqual(self.buses("yyj", "100995"), ([], ["a"]))
+            self.assertEqual(self.buses("cgy", "112"), ([], []))  # no notice: the bus only passes this stop by
