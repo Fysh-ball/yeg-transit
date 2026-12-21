@@ -11,7 +11,8 @@
    "live": true,
    "rt": {
     "trip_updates": "https://data.calgary.ca/download/gs4m-mdc2/application%2Foctet-stream",
-    "vehicles": "https://data.calgary.ca/download/am7c-qe3u/application%2Foctet-stream"
+    "vehicles": "https://data.calgary.ca/download/am7c-qe3u/application%2Foctet-stream",
+    "alerts": "https://data.calgary.ca/download/jhgn-ynqj/application%2Foctet-stream"
    },
    "centre": [
     51.0447,
