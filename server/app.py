@@ -273,21 +273,25 @@ class CgyLive:
     def __init__(self):
         self.trips, self.ts, self.fetched, self.error, self.lock = {}, 0, 0.0, None, threading.Lock()
         self.raw = b""  # the last copy that parsed, as Calgary sent it
+        self.seqs = {}  # trip_id -> {stop_id: its place in the trip, 0 if the feed gives none}
 
     def get(self):
         return CALGARY_RT.get_bytes(CGY_RT_URL, 20)
 
     def load(self, f):
-        trips = {}
+        trips, places = {}, {}
         for e in f.entity:
             if not e.HasField("trip_update"):
                 continue
-            stops = {}
+            stops, seqs = {}, {}
             for u in e.trip_update.stop_time_update:
                 ev = u.departure if u.HasField("departure") else u.arrival
                 if u.stop_id not in stops:
+                    seqs[u.stop_id] = u.stop_sequence
                     stops[u.stop_id] = None if u.schedule_relationship == SKIPPED else (ev.time or None)
-            trips[e.trip_update.trip.trip_id] = stops
+            trip = e.trip_update.trip.trip_id
+            trips[trip], places[trip] = stops, seqs
+        self.seqs = places
         return trips
 
     def refresh(self):
@@ -1339,9 +1343,11 @@ def city_route(c, db, parts, q):
         if parts[2] == "departures":
             live.refresh()
             deps = []
-            for d in scheduled(db, stop[0], now - 600, now + 3 * 3600, tz):
-                d.pop("seq", None)
+            for d in scheduled(db, stop[0], now - LATE_MAX, now + 3 * 3600, tz):
+                seq = d.pop("seq")
                 st = live.trip(d["trip"])
+                if st and live.seqs.get(d["trip"], {}).get(stop[0], 0) > seq:  # only a later pass of a loop is left: this one has gone
+                    continue
                 t = st.get(stop[0], d["sched"]) if st else d["sched"]  # a stop the feed does not list stays scheduled
                 if st and stop[0] in st and t is None:
                     continue  # skipped stop

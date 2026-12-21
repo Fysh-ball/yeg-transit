@@ -66,11 +66,13 @@ class Calgary(unittest.TestCase):
         self.assertEqual(deps["departures"], [])
 
 
-def feed(trip, stop, when, ts, skip=False):
+def feed(trip, stop, when, ts, skip=False, seq=None):
     from google.transit import gtfs_realtime_pb2 as g
     f = g.FeedMessage(); f.header.gtfs_realtime_version = "2.0"; f.header.timestamp = ts
     e = f.entity.add(); e.id = "1"; e.trip_update.trip.trip_id = trip
     u = e.trip_update.stop_time_update.add(); u.stop_id = stop; u.departure.time = when
+    if seq is not None:
+        u.stop_sequence = seq
     if skip:
         u.schedule_relationship = u.SKIPPED
     return f.SerializeToString()
@@ -98,6 +100,27 @@ class CalgaryLive(unittest.TestCase):
             d = self.ask()
         self.assertEqual([(x["time"], x["live"]) for x in d["departures"]], [(sched + 240, True)])
         self.assertEqual(d["live_age"], 10)
+
+    def test_a_late_bus_stays_until_it_comes(self):
+        # Victoria 2026-12-21: buses 15, 17 and 22 min late were still coming and none was listed
+        self.now += 27 * 60  # 08:22; t1 was due at 08:00
+        with mock.patch.object(app, "fetch", lambda u, t: io.BytesIO(feed("t1", "6451", self.now + 180, self.now - 10))):
+            d = self.ask()
+        self.assertEqual([(x["trip"], x["time"], x["live"]) for x in d["departures"]], [("t1", self.now + 180, True)])
+
+    def test_a_trip_past_its_time_with_no_prediction_is_not_listed(self):
+        self.now += 27 * 60
+        with mock.patch.object(app, "fetch", lambda u, t: io.BytesIO(feed("other", "6451", self.now + 180, self.now - 10))):
+            self.assertEqual(self.ask()["departures"], [])
+
+    def test_a_loop_bus_that_left_is_not_listed_again_with_its_next_pass(self):
+        # Courtenay 2026-12-21: a 5 that left the exchange 26 min earlier was listed twice at its return time
+        self.db.execute("INSERT INTO stop_times (trip_id, stop_id, seq, dep) VALUES ('t1', '6451', 3, ?)", (8 * 3600 + 40 * 60,))
+        self.now += 27 * 60  # 08:22; back at 08:40, 4 min late
+        back = self.now + 22 * 60
+        with mock.patch.object(app, "fetch", lambda u, t: io.BytesIO(feed("t1", "6451", back, self.now - 10, seq=3))):
+            d = self.ask()
+        self.assertEqual([(x["time"], x["live"]) for x in d["departures"]], [(back, True)])
 
     def test_a_prediction_stamped_a_day_off_is_read_as_today(self):
         # 2026-12-07 17:51 Calgary: the feed dated 1,222 of 1,265 trips exactly a day ahead, buses already on the road
