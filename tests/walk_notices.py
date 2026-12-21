@@ -1,10 +1,11 @@
 """Phone-size walk on the LIVE page: one stop named in today's BC and Calgary notice feeds shows the agency's own words, beside the feed's text.
 Run on Opportunity, never the laptop: venv/bin/python tests/walk_notices.py <city:stop> ...
-SITE=http://... walks another copy. Shots land in shots/notice-<city>-<stop>.png; exit 1 if a card misses the notice the API sent."""
+SITE=http://... walks another copy, under the public address (bus.fysh.site sends browsers there). Shots land in shots/notice-<city>-<stop>.png; exit 1 if a card misses the notice the API sent."""
 import json, os, sys
 from playwright.sync_api import sync_playwright
 
-SITE = os.environ.get("SITE", "https://canadabus.org")
+LIVE = "https://canadabus.org"
+SITE = os.environ.get("SITE", LIVE)
 os.makedirs("shots", exist_ok=True)
 fail = []
 with sync_playwright() as p:
@@ -15,9 +16,12 @@ with sync_playwright() as p:
         d = page.request.get(f"{SITE}/api/stops/{sid}/departures?n=30").json()
         stop = {k: d["stop"][k] for k in ("id", "code", "name", "lat", "lon")}
         ctx.add_init_script(f"localStorage.setItem('yeg.stops', {json.dumps(json.dumps([stop]))})")
-        page.goto(SITE, wait_until="networkidle")
+        if SITE != LIVE:
+            ctx.route(LIVE + "/**", lambda r: r.fulfill(response=r.fetch(url=r.request.url.replace(LIVE, SITE, 1))))
+        page.goto(LIVE, wait_until="networkidle")
         page.wait_for_selector("#stops .alert, #stops .lead, #stops .note", timeout=15000)
         shot = "shots/notice-" + sid.replace(":", "-")
+        print(sid, page.locator("#version").text_content(), "from", SITE)
         page.screenshot(path=shot + ".png")
         if not d["alerts"]:
             fail.append(f"{sid}: the API has no notice")
