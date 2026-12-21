@@ -273,6 +273,18 @@ class CitiesRoute(unittest.TestCase):
                 self.assertEqual(self.get("/api/cities"), (200, {"cities": ["yeg"], "info": {}}))  # the default: no change for riders
                 self.assertEqual(self.get("/api/stops/cgy:6451/departures")[0], 404)
 
+    def test_unknown_city_is_refused_not_answered_as_edmonton(self):
+        for path in ("vehicles", "vehicles/t1", "stops/near?lat=53.5&lon=-113.5"):
+            url = f"/api/{path}{'&' if '?' in path else '?'}city="
+            self.assertEqual(self.get(url + "zzz"), (404, {"error": "no such city"}))
+        tmp = tempfile.TemporaryDirectory(); self.addCleanup(tmp.cleanup)
+        edm = os.path.join(tmp.name, "e.db")
+        sqlite3.connect(edm).close()
+        with mock.patch.object(app, "DB", edm), mock.patch.object(app, "fleet", lambda db: [[53.5, -113.5]]):
+            for url in ("/api/vehicles", "/api/vehicles?city=yeg"):
+                st, body = self.get(url)
+                self.assertEqual((st, body["buses"]), (200, [[53.5, -113.5]]))
+
 
 class ScheduledCity(unittest.TestCase):
     """A feeds.json city with no live feed (Red Deer, 2026-11-15): its own prefix, scheduled times only, optional GTFS

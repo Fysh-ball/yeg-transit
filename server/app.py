@@ -1420,6 +1420,8 @@ class Handler(SimpleHTTPRequestHandler):
         parts = u.path.split("/")[2:]
         if parts[:2] == ["gtfsrt", "tripupdates"]:
             return self.gtfsrt(q)
+        if q.get("city", "yeg") not in ("yeg", *FEEDS):
+            return self.json({"error": "no such city"}, 404)
         c = q.get("city") if q.get("city") in FEEDS else next(
             (x for x in FEEDS if len(parts) > 1 and unquote(parts[1]).startswith(x + ":")), None)
         if c:
