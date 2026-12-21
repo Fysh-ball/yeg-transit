@@ -644,7 +644,8 @@ def departures(db, stop_id, n):
                 t = ets or t + delay
             else:
                 t += delay
-        d["time"], d["live"] = t, bool(live)
+        # ETS also lists trips with no bus on them, at delay 0: that is its timetable, not a prediction (203 of 1,332, 2026-12-21)
+        d["time"], d["live"] = t, bool(live and (live[1] or d["trip"] in LIVE.assigned))
         # ETS holds a late bus's prediction at its old time, so "Due" sat on screens with the bus 1 km out (WEM TC,
         # 2026-10-22). Where the bus is beats what ETS predicts: at the stop, gone past it, or no sooner than it can drive here.
         v = LIVE.vehicles.get(d["trip"])
