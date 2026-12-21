@@ -80,6 +80,7 @@ with sync_playwright() as p:
             print(page.locator("#version").text_content(), "from", SITE, [r["text"].split("\n") for r in rows if r["off"]])
             rows_ok(sid, rows)
             check(f"{sid}: the API sends a cancelled trip and the card shows it", bool(sent.get("cancelled")) and any(r["off"] for r in rows), sent.get("cancelled"))
+            ctx.unroute_all(behavior="ignoreErrors")  # a request still open would crash the next stop
             ctx.close()
     else:
         srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(http.server.SimpleHTTPRequestHandler, directory=WEB))
@@ -112,6 +113,7 @@ with sync_playwright() as p:
                 check(f"{name}: not on the wall board", not any(r["off"] for r in page.evaluate(ROWS)), page.evaluate(ROWS))
                 if not deps:
                     check(f"{name}: the board still says why it is empty", page.locator("#stops .note").first.is_visible(), "")
+            ctx.unroute_all(behavior="ignoreErrors")  # a request still open would crash the next stop
             ctx.close()
     b.close()
 print("FAIL" if fail else "PASS")
