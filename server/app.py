@@ -21,6 +21,7 @@ VP_URL = "https://gtfs.edmonton.ca/TMGTFSRealTimeWebService/Vehicle/VehiclePosit
 ALERTS_URL = "https://gtfs.edmonton.ca/TMGTFSRealTimeWebService/Alert/Alerts.pb"
 TZ = ZoneInfo("America/Edmonton")
 SKIPPED = gtfs_realtime_pb2.TripUpdate.StopTimeUpdate.SKIPPED
+CANCELED = gtfs_realtime_pb2.TripDescriptor.CANCELED
 
 
 def fetch(url, timeout, headers=None):
@@ -297,12 +298,13 @@ class CgyLive:
         self.trips, self.ts, self.fetched, self.error, self.lock = {}, 0, 0.0, None, threading.Lock()
         self.raw = b""  # the last copy that parsed, as Calgary sent it
         self.seqs = {}  # trip_id -> {stop_id: its place in the trip, 0 if the feed gives none}
+        self.cancelled = set()  # trip ids the agency called off; Calgary lists no stops for them, BC skips every one
 
     def get(self):
         return CALGARY_RT.get_bytes(CGY_RT_URL, 20)
 
     def load(self, f):
-        trips, places = {}, {}
+        trips, places, cancelled = {}, {}, set()
         for e in f.entity:
             if not e.HasField("trip_update"):
                 continue
@@ -314,7 +316,9 @@ class CgyLive:
                     stops[u.stop_id] = None if u.schedule_relationship == SKIPPED else (ev.time or None)
             trip = e.trip_update.trip.trip_id
             trips[trip], places[trip] = stops, seqs
-        self.seqs = places
+            if e.trip_update.trip.schedule_relationship == CANCELED:
+                cancelled.add(trip)
+        self.seqs, self.cancelled = places, cancelled
         return trips
 
     def refresh(self):
@@ -1417,10 +1421,14 @@ def city_route(c, db, parts, q):
             notices, by = city_alerts(c), time.monotonic() + 3  # 3 s, under the edge's 4
             asked = notices and notices.ask()
             live.refresh()
-            deps = []
+            deps, cancelled = [], []
             for d in scheduled(db, stop[0], now - LATE_MAX, now + 3 * 3600, tz):
                 seq = d.pop("seq")
                 st = live.trip(d["trip"])
+                if st is not None and d["trip"] in live.cancelled:
+                    if d["sched"] >= now:
+                        cancelled.append({**d, "time": d["sched"], "live": False, "cancelled": True})
+                    continue
                 if st and live.seqs.get(d["trip"], {}).get(stop[0], 0) > seq:  # only a later pass of a loop is left: this one has gone
                     continue
                 t = st.get(stop[0], d["sched"]) if st else d["sched"]  # a stop the feed does not list stays scheduled
@@ -1441,6 +1449,8 @@ def city_route(c, db, parts, q):
             return {**ended, "stop": {**city_stop(c, stop), "where": "", "snow": {"event": False}}, "now": now,
                     "live_age": age if age is not None and age <= CgyLive.STALE else None,
                     "departures": deps[:min(int(q.get("n", 8)), 30)],
+                    # Its own list: the Android widget and older saved pages would show these as buses to catch.
+                    "cancelled": cancelled[:30],
                     "alerts": stop_alerts(db, notices.at(stop[0], asked, by)) if notices else []}, 0
         if parts[2] == "timetable":
             hours = min(int(q.get("hours", 30)), 48)

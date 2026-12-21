@@ -69,10 +69,14 @@ class Calgary(unittest.TestCase):
         self.assertEqual(deps["departures"], [])
 
 
-def feed(trip, stop, when, ts, skip=False, seq=None):
+def feed(trip, stop, when, ts, skip=False, seq=None, cancelled=False):
     from google.transit import gtfs_realtime_pb2 as g
     f = g.FeedMessage(); f.header.gtfs_realtime_version = "2.0"; f.header.timestamp = ts
     e = f.entity.add(); e.id = "1"; e.trip_update.trip.trip_id = trip
+    if cancelled:
+        e.trip_update.trip.schedule_relationship = g.TripDescriptor.CANCELED
+        if stop is None:  # Calgary names the trip alone; BC also marks every stop skipped
+            return f.SerializeToString()
     u = e.trip_update.stop_time_update.add(); u.stop_id = stop; u.departure.time = when
     if seq is not None:
         u.stop_sequence = seq
@@ -137,7 +141,28 @@ class CalgaryLive(unittest.TestCase):
 
     def test_a_skipped_stop_is_dropped(self):
         with mock.patch.object(app, "fetch", lambda u, t: io.BytesIO(feed("t1", "6451", 0, self.now, skip=True))):
-            self.assertEqual(self.ask()["departures"], [])
+            d = self.ask()
+        self.assertEqual((d["departures"], d["cancelled"]), ([], []))  # the trip runs, it only passes this stop by
+
+    def test_a_cancelled_trip_is_marked_and_is_not_a_departure(self):
+        # 2026-12-21: BC marks the trip and skips every stop (41 trips); Calgary marks the trip and lists no stop (23)
+        for stop, skip in (("6451", True), (None, False)):
+            with self.subTest(stop=stop):
+                self.live.__init__(); self.host.at = 0
+                with mock.patch.object(app, "fetch", lambda u, t: io.BytesIO(feed("t1", stop, 0, self.now, skip=skip, cancelled=True))):
+                    d = self.ask()
+                self.assertEqual(d["departures"], [])
+                self.assertEqual([(x["trip"], x["route"], x["time"], x["live"], x["cancelled"]) for x in d["cancelled"]],
+                                 [("t1", "1", self.now + 300, False, True)])
+
+    def test_a_cancelled_trip_leaves_when_its_timetable_time_passes(self):
+        for late, listed in ((300, 1), (301, 0)):  # t1 is due 300 s from now
+            with self.subTest(late=late):
+                self.live.__init__(); self.host.at = 0
+                now = self.now + late
+                with mock.patch.object(app.time, "time", lambda: now), \
+                        mock.patch.object(app, "fetch", lambda u, t: io.BytesIO(feed("t1", "6451", 0, now, skip=True, cancelled=True))):
+                    self.assertEqual(len(self.ask()["cancelled"]), listed)
 
     def test_a_rider_never_waits_for_a_slow_poll_when_a_copy_is_held(self):
         # 2026-11-12: Calgary's feed took 5 to 11 s, the edge waits 4 s (Pi) then 6 s, so riders got 503
