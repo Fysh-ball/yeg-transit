@@ -82,7 +82,9 @@ public class LeaveTimeTest {
         check("live", go.text("Capilano", walk, 1796592300L, true, 0, clock), "Bus at 9:30 PM from Capilano.");
         check("scheduled", go.text("Capilano", walk, 1796592300L, false, 0, clock), "Bus at 9:30 PM from Capilano. Scheduled time, not live.");
         check("signal lost at 9:10 PM", go.text("Capilano", walk, 1796592300L, true, 1796591400L, clock),
-            "Bus at 9:30 PM from Capilano. No update since 9:10 PM, so this is the last known time.");
+            "No update since 9:10 PM. Bus at 9:30 PM from Capilano, the last known time.");
+        check("signal lost, and less time than the walk", LeaveTime.plan(bus, 1796591040L, walk, now).text("Capilano", walk, now, true, now - 600, clock),
+            "No update since 8:50 PM. Bus at 9:04 PM from Capilano, the last known time. That is in 4 min, and your walk is 5 min.");
         LeaveTime early = LeaveTime.plan(bus, 1796591040L, walk, now);
         check("less time than the walk", early.text("Capilano", walk, now, true, 0, clock),
             "Bus at 9:04 PM from Capilano. That is in 4 min, and your walk is 5 min.");
