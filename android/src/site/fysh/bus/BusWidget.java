@@ -21,6 +21,7 @@ import android.location.LocationManager;
 import android.net.ConnectivityManager;
 import android.net.Uri;
 import android.os.PowerManager;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.text.format.DateFormat;
 import android.util.TypedValue;
@@ -44,6 +45,8 @@ import java.util.List;
  */
 public class BusWidget extends AppWidgetProvider {
     static final String PREFS = "yeg", REFRESH = "site.fysh.bus.REFRESH";
+    /** All of one update's fetches end by then: Android kills a background broadcast at 60 s, and the next tick with it. */
+    private static final long UPDATE_MS = 45000;
 
     static void refresh(Context c) {
         c.sendBroadcast(new Intent(REFRESH).setClass(c, BusWidget.class));
@@ -76,13 +79,14 @@ public class BusWidget extends AppWidgetProvider {
 
     private static void update(Context c, PendingResult done) {
         new Thread(() -> {
+            long by = SystemClock.elapsedRealtime() + UPDATE_MS;
             try {
                 AppWidgetManager m = AppWidgetManager.getInstance(c);
                 int[] ids = m.getAppWidgetIds(new ComponentName(c, BusWidget.class));
                 for (int id : ids) {
                     // In portrait the size is MIN_WIDTH x MAX_HEIGHT. The text never grows: a bigger widget shows more.
                     android.os.Bundle o = m.getAppWidgetOptions(id);
-                    m.updateAppWidget(id, build(c, o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250),
+                    m.updateAppWidget(id, build(c, by, o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250),
                         o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 110)));
                 }
             } catch (Exception e) {
@@ -99,7 +103,7 @@ public class BusWidget extends AppWidgetProvider {
         }).start();
     }
 
-    private static RemoteViews build(Context c, int w, int h) {
+    private static RemoteViews build(Context c, long by, int w, int h) {
         SharedPreferences p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         // Settings > Widget. Card: the app's lead card, cream on green in dark, colours as the app's Look and Colours.
         // Ring (glass): see-through with shadowed white text and the badge in a ring, as Android can't blur the wallpaper.
@@ -143,7 +147,9 @@ public class BusWidget extends AppWidgetProvider {
         String group = nearestGroup(c, stops, p.getString("group", ""));
         JSONObject wx = new JSONObject(); // extra: weather minutes on top of each walk time, as on the page
         try {
-            wx = new JSONObject(get(MainActivity.SITE + "api/weather"));
+            String shown = "";
+            for (JSONObject s : stops) if (shown.isEmpty() && (group.isEmpty() || group.equals(s.optString("group")))) shown = s.optString("id");
+            wx = new JSONObject(get(MainActivity.SITE + weather(shown), by));
         } catch (Exception e) {
             android.util.Log.w("yeg", "weather: " + e);
         }
@@ -162,13 +168,15 @@ public class BusWidget extends AppWidgetProvider {
         int here = 0; // stops in this group: more than one, and each row says its stop
         String blocked = blocked(c); // Android keeping us off the network, which looks like no connection
         boolean failed = false, walking = false, picked = false; // for the empty message: why there's nothing to show
+        List<JSONObject> ended = new ArrayList<>(); // stops whose timetable ran out
         for (JSONObject s : stops) {
             if (!group.isEmpty() && !group.equals(s.optString("group"))) continue;
             here++;
             walking |= s.optLong("walk", 0) > 0;
             picked |= s.has("only");
             try {
-                offline |= departures(c, p, s, extra, deps, order, alerts, 0);
+                offline |= departures(c, p, s, extra, deps, order, alerts, 0, by);
+                if (!s.optString("ended").isEmpty()) ended.add(s);
             } catch (Exception e) {
                 android.util.Log.w("yeg", s.optString("name") + ": " + e);
                 if (!blocked.isEmpty()) { offline = true; continue; } // said once below, not per stop
@@ -179,6 +187,8 @@ public class BusWidget extends AppWidgetProvider {
             }
         }
         java.util.Map<String, List<Long>> then = collapse(deps, order);
+        boolean allEnded = !ended.isEmpty() && ended.size() == here; // then it's the whole message, below
+        if (!allEnded) for (JSONObject s : ended) alerts.add(s.optString("name") + ": " + s.optString("ended").replaceFirst("^T", "t") + ".");
         for (String a : alerts) {
             if (room < 34) break;
             RemoteViews n = note(c, a, fg);
@@ -201,7 +211,7 @@ public class BusWidget extends AppWidgetProvider {
         }
         if (order.isEmpty()) { // the same words as the page, plus the walk: a bus you can't reach isn't shown
             if (!failed && !(offline && !blocked.isEmpty())) v.addView(R.id.rows, alone(v, note(c,
-                emptyNote(walking, picked, offline, savedTo(p, stops, group), System.currentTimeMillis() / 1000, DateFormat.getTimeFormat(c)), fg), w, h));
+                emptyNote(allEnded ? ended.get(0).optString("ended") : "", here, walking, picked, offline, savedTo(p, stops, group), System.currentTimeMillis() / 1000, DateFormat.getTimeFormat(c)), fg), w, h));
             return v;
         }
         long now = System.currentTimeMillis() / 1000;
@@ -216,6 +226,7 @@ public class BusWidget extends AppWidgetProvider {
             v.setViewVisibility(R.id.wave, tall ? View.VISIBLE : View.GONE);
             v.setImageViewBitmap(R.id.cookie, badge(c, route(d), 1, tall ? 56 : 44, chip, chipText));
         }
+        v.setContentDescription(R.id.cookie, "Route " + route(d));
         v.setTextViewText(R.id.big, when(c, d, leave, true));
         v.setTextViewTextSize(R.id.big, TypedValue.COMPLEX_UNIT_SP, glass ? 30 : tall ? 34 : 28);
         v.setTextViewText(R.id.dest, head(d));
@@ -257,7 +268,7 @@ public class BusWidget extends AppWidgetProvider {
                 if (!g.equals(s.optString("group"))) continue;
                 n++;
                 try {
-                    departures(c, p, s, extra, gd, go, new java.util.HashSet<>(), 300);
+                    departures(c, p, s, extra, gd, go, new java.util.HashSet<>(), 300, by);
                 } catch (Exception e) {
                     android.util.Log.w("yeg", g + " " + s.optString("name") + ": " + e);
                 }
@@ -291,7 +302,8 @@ public class BusWidget extends AppWidgetProvider {
     }
 
     /** Why the list is empty. Said from a saved timetable that no longer reaches 3 h ahead, "no buses" is false (it only ran out). */
-    static String emptyNote(boolean walking, boolean picked, boolean offline, long to, long now, java.text.DateFormat clock) {
+    static String emptyNote(String ended, int stops, boolean walking, boolean picked, boolean offline, long to, long now, java.text.DateFormat clock) {
+        if (!ended.isEmpty()) return ended + ". No times for " + (stops == 1 ? "this stop." : "these stops.");
         if (offline && to < now + 3 * 3600) { // to == 0: a copy that says nothing about its end is as bad as an ended one
             long ago = now - to;
             String end = to > now ? "only run to " + clock.format(new java.util.Date(to * 1000))
@@ -300,6 +312,17 @@ public class BusWidget extends AppWidgetProvider {
         }
         return walking ? "No bus you can still walk to in the next 3 hours." : picked ? "No buses on your routes in the next 3 hours."
             : "No buses in the next 3 hours.";
+    }
+
+    /** "Timetable ended Dec 19" from the server's date, "" when it sent none. */
+    static String ended(String date) {
+        return date.isEmpty() ? "" : "Timetable ended " + java.time.LocalDate.parse(date)
+            .format(java.time.format.DateTimeFormatter.ofPattern("MMM d", java.util.Locale.US));
+    }
+
+    /** The weather where this stop is: "yyj:100" is Victoria, a bare id Edmonton (cityOf in web/app.js). */
+    static String weather(String stopId) {
+        return "api/weather" + (stopId.matches("[a-z]{3}:.*") ? "?city=" + stopId.substring(0, 3) : "");
     }
 
     /** Soonest first, one line per route and direction: routes 1 and 2 both show, a second 1 doesn't (nor the same
@@ -318,6 +341,7 @@ public class BusWidget extends AppWidgetProvider {
         RemoteViews row = new RemoteViews(c.getPackageName(), glass ? R.layout.widget_row : R.layout.widget_row_m);
         if (!glass) row.setInt(R.id.row, "setBackgroundResource", dark ? R.drawable.widget_row_dark : R.drawable.widget_row_light);
         row.setImageViewBitmap(R.id.badge, badge(c, route(r), 0, 26, chip, chipText));
+        row.setContentDescription(R.id.badge, "Route " + route(r)); // the badge is a picture: TalkBack read nothing
         CharSequence head = head(r);
         if (stop) {
             android.text.SpannableString s = new android.text.SpannableString(head + "\n" + r.optString("stop"));
@@ -468,7 +492,7 @@ public class BusWidget extends AppWidgetProvider {
      * Offline it falls back to the stop's saved 30 h timetable, as the page does, and returns true.
      */
     private static boolean departures(Context c, SharedPreferences p, JSONObject s, int extra, List<JSONObject> deps, List<long[]> order,
-                                      java.util.Set<String> alerts, int maxAge) throws Exception {
+                                      java.util.Set<String> alerts, int maxAge, long by) throws Exception {
         String id = Uri.encode(s.optString("id")), key = "tt:" + s.optString("id");
         JSONObject tt;
         try {
@@ -484,7 +508,7 @@ public class BusWidget extends AppWidgetProvider {
             // maxAge > 0 (your other groups): reuse the last answer that young, so they cost a call per 5 min, not per minute
             JSONObject r = new JSONObject(p.getString("live:" + s.optString("id"), "{\"phone\":0}"));
             if (maxAge <= 0 || System.currentTimeMillis() / 1000 - r.getLong("phone") > maxAge) {
-                r = new JSONObject(get(MainActivity.SITE + "api/stops/" + id + "/departures?n=30"));
+                r = new JSONObject(get(MainActivity.SITE + "api/stops/" + id + "/departures?n=30", by));
                 r.put("phone", System.currentTimeMillis() / 1000); // when it came, for the clock skew below
                 if (maxAge > 0) p.edit().putString("live:" + s.optString("id"), r.toString()).apply();
             }
@@ -497,6 +521,7 @@ public class BusWidget extends AppWidgetProvider {
                     .format(new java.util.Date((now - la) * 1000)) + ").");
                 for (int i = 0; i < all.length(); i++) all.getJSONObject(i).put("live", false).put("at", false);
             }
+            s.put("ended", ended(r.optString("ended")));
             JSONArray al = r.optJSONArray("alerts");
             for (int i = 0; al != null && i < al.length(); i++) {
                 JSONObject a = al.getJSONObject(i);
@@ -505,9 +530,10 @@ public class BusWidget extends AppWidgetProvider {
                 alerts.add((use != null && use.length() > 0 ? "Use #" + use.getJSONObject(0).optString("code") + ": " : "") + a.optString("head"));
             }
             if (tt.optLong("to") - now < 12 * 3600) try { // same 12 h top-up rule as the page
-                String body = get(MainActivity.SITE + "api/stops/" + id + "/timetable?hours=30");
-                new JSONObject(body).getJSONArray("rows"); // only a real timetable replaces the saved one
-                p.edit().putString(key, body).apply();
+                String body = get(MainActivity.SITE + "api/stops/" + id + "/timetable?hours=30", by);
+                JSONObject fresh = new JSONObject(body);
+                fresh.getJSONArray("rows"); // only a real timetable replaces the saved one
+                p.edit().putString(key, fresh.put("ended", r.optString("ended")).toString()).apply(); // kept for offline: "ended", not "no buses"
             } catch (Exception e) {
                 android.util.Log.w("yeg", "timetable: " + e);
             }
@@ -516,6 +542,7 @@ public class BusWidget extends AppWidgetProvider {
             JSONArray rows = tt.optJSONArray("rows");
             if (rows == null || dropped(e)) throw e; // a stop ETS dropped: its saved times would send you to a dead stop
             offline = true;
+            s.put("ended", ended(tt.optString("ended")));
             now = System.currentTimeMillis() / 1000;
             all = new JSONArray();
             for (int i = 0; i < rows.length(); i++) {
@@ -597,10 +624,17 @@ public class BusWidget extends AppWidgetProvider {
         return m.startsWith("HTTP 404") && m.contains("no such stop");
     }
 
-    private static String get(String url) throws Exception {
+    /** The edge waits 4 s for one server, then 6 s for the other: 11 s hears the second answer. */
+    static int readFor(long left) {
+        return (int) Math.min(11000, left);
+    }
+
+    private static String get(String url, long by) throws Exception {
+        long left = by - SystemClock.elapsedRealtime();
+        if (left < 1000) throw new java.net.SocketTimeoutException("no time left in this update"); // and 0 would mean no limit
         HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
-        h.setConnectTimeout(4000);
-        h.setReadTimeout(4000);
+        h.setConnectTimeout((int) Math.min(4000, left));
+        h.setReadTimeout(readFor(left));
         h.setRequestProperty("User-Agent", "YEGBus-Android/1"); // Cloudflare turns away blank and library agents
         try {
             if (h.getResponseCode() != 200) { // the body says why: {"error": "no such stop"} is the stop gone, not us offline

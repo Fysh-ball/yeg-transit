@@ -14,12 +14,23 @@ public class WidgetStaleTest {
         SimpleDateFormat clock = new SimpleDateFormat("h:mm a");
         long now = 1796590800L, h = 3600;
         // Live failed, the saved copy ended 10 h ago: "no buses" would be false.
-        check("stale copy", BusWidget.emptyNote(false, false, true, now - 10 * h, now, clock),
+        check("stale copy", BusWidget.emptyNote("", 1, false, false, true, now - 10 * h, now, clock),
             "Live is down; saved times ended 10 h ago. Open the app.");
         // Saved copy still covers 10 h more: really nothing in the next 3 h, saying so is true.
-        check("fresh copy, nothing coming", BusWidget.emptyNote(false, false, true, now + 10 * h, now, clock), "No buses in the next 3 hours.");
+        check("fresh copy, nothing coming", BusWidget.emptyNote("", 1, false, false, true, now + 10 * h, now, clock), "No buses in the next 3 hours.");
         // Live answered with nothing: unchanged.
-        check("live, nothing", BusWidget.emptyNote(false, true, false, 0, now, clock), "No buses on your routes in the next 3 hours.");
+        check("live, nothing", BusWidget.emptyNote("", 1, false, true, false, 0, now, clock), "No buses on your routes in the next 3 hours.");
+        // The server says the timetable ran out: "no buses" would be false, live or offline.
+        String ended = BusWidget.ended("2026-12-19");
+        check("ended, one stop", BusWidget.emptyNote(ended, 1, true, true, false, 0, now, clock), "Timetable ended Dec 19. No times for this stop.");
+        check("ended, two stops, offline", BusWidget.emptyNote(ended, 2, false, false, true, now + 10 * h, now, clock), "Timetable ended Dec 19. No times for these stops.");
+        check("not ended", BusWidget.ended(""), "");
+        // Weather is asked for where the stop is, not always Edmonton.
+        check("Victoria weather", BusWidget.weather("yyj:100"), "api/weather?city=yyj");
+        check("Edmonton weather", BusWidget.weather("1457"), "api/weather");
+        // One read may take 11 s (the edge tries 4 s, then 6 s), but never past the update's own end.
+        check("read, plenty of time", "" + BusWidget.readFor(40000), "11000");
+        check("read, 3 s left", "" + BusWidget.readFor(3000), "3000");
         // No walk set: a bus over 30 s past has left, unless it is standing at the stop.
         check("no walk, 31 s past", "" + BusWidget.left(now - 31, 0, now, false), "true");
         check("no walk, 30 s past", "" + BusWidget.left(now - 30, 0, now, false), "false");
