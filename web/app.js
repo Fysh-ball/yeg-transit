@@ -95,7 +95,8 @@ function row(d, now, walk = 0, stopId = "") {
   const out = d.time - walk * 60; // when to leave home; buses you can't reach anymore are already off the list
   const leave = walk && !atNow && (out - now < 30 ? `<small class="lbl here go">Leave now</small>`
     : `<small class="lbl here">Leave ${out - now >= 3570 ? `at ${clock(out)}` : `in ${Math.round((out - now) / 60)} min`}</small>`);
-  const tag = leave || (early ? `<small class="lbl here">Bus is here</small>` : d.live ? `<small class="live">live</small>` : `<small>scheduled</small>`);
+  const guess = d.live ? "" : `<small>scheduled</small>`; // said with a walk time too: a timetable time must not pass for a live bus
+  const tag = leave ? leave + guess : early ? `<small class="lbl here">Bus is here</small>` : guess || `<small class="live">live</small>`;
   // Every countdown says what it counts to; "at" when an hour or more out, where mins() shows a clock time.
   const lbl = (word, t) => `<small class="lbl">${word} ${t - now >= 3570 ? "at" : "in"}</small>${mins(t, now)}`;
   const when = atNow ? `<span class="due">At stop</span>` : d.time - now < 30 ? mins(d.time, now) : lbl(early ? "Leaves" : "Bus", d.time);
@@ -200,7 +201,9 @@ function card(s, run, off, one, many) {
 }
 function grouped(s, list, now, crossed = []) {
   const walk = walkOf(s) * 60, groups = new Map();
-  const keep = list.filter((d) => !(s.only && !s.only.includes(d.route)) && !(walk && d.time - walk < now));
+  // An old copy still lists buses that have left. One standing at the stop past its time has not.
+  const left = (d) => (walk ? d.time - walk < now : d.time < now - 30 && !d.at);
+  const keep = list.filter((d) => !(s.only && !s.only.includes(d.route)) && !left(d));
   const off = crossed.filter((d) => d.time >= now && !(s.only && !s.only.includes(d.route)));
   const note = keep.length || !off.length ? "" : none(s, list);
   if (s.list === "time") return note + byTime(s, keep.sort((a, b) => a.time - b.time), off, now);
@@ -218,7 +221,7 @@ function grouped(s, list, now, crossed = []) {
       const note = ds[0].live && ds[0].trip ? "no more soon \u00B7 tap for map" : "no more soon";
       return unit(lead(row(ds[0], now, walkOf(s), s.id).replace('</span><span class="when">', `<span class="then">${note}</span></span><span class="when">`)));
     }
-    const then = ds.slice(1, 3).map((d) => Math.max(0, Math.round((d.time - walk - now) / 60))).join(", ");
+    const then = ds.slice(1, 3).map((d) => Math.max(0, Math.round((d.time - now) / 60))).join(", ");
     const head = row(ds[0], now, walkOf(s)).replace(/^<div class="dep"[^>]*>/, `<button class="dep grp-head" data-expand="${esc(key)}" aria-expanded="${open}">`)
       .replace(/<\/div>$/, "</button>")
       .replace('</span><span class="when">', `<span class="then">${then ? `then ${then} min` : "no more soon"}</span></span><span class="when">`);
@@ -445,6 +448,7 @@ async function renderStop(s, el) {
       .catch((e) => ({ error: e.message })); // said on the card: a missing line would read as no transfer to make
     const d = await api(`stops/${encodeURIComponent(s.id)}/departures?n=30`);
     if (d.stop.routes) s.allRoutes = d.stop.routes.split(",");
+    if (d.live_age > 120) d.departures.forEach((x) => delete x.at); // too old to say a bus is still at the stop
     Object.assign(s, { lat: d.stop.lat, lon: d.stop.lon, where: d.stop.where, code: d.stop.code, ended: d.ended }); // code: stops saved before it was kept // nearest group; which kerb
     save();
     const xf = await x;
@@ -1405,4 +1409,4 @@ window.addEventListener("pageshow", (e) => e.persisted && renderAll()); // back 
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { renderAll(); wake(); nearestGroup(); } });
 // The version this page runs, from its own script tag (bumped with every release), so you can tell an update arrived.
 $("#version").textContent = `Version ${(document.querySelector('script[src*="app.js"]')?.src.match(/v=(\d+)/) || [, "?"])[1]}`;
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=137").catch((e) => console.warn("sw:", e.message));
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=138").catch((e) => console.warn("sw:", e.message));

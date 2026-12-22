@@ -495,7 +495,7 @@ public class BusWidget extends AppWidgetProvider {
             if (la > 120) { // ETS's feed stalled: its last predictions aren't live any more, as the page says
                 alerts.add("Times may be out of date (last live " + DateFormat.getTimeFormat(c)
                     .format(new java.util.Date((now - la) * 1000)) + ").");
-                for (int i = 0; i < all.length(); i++) all.getJSONObject(i).put("live", false);
+                for (int i = 0; i < all.length(); i++) all.getJSONObject(i).put("live", false).put("at", false);
             }
             JSONArray al = r.optJSONArray("alerts");
             for (int i = 0; al != null && i < al.length(); i++) {
@@ -529,17 +529,22 @@ public class BusWidget extends AppWidgetProvider {
         // the server's clock, not the phone's, decides what has left; shift so the phone's "now" lines up
         long skew = System.currentTimeMillis() / 1000 - now;
         JSONArray only = s.optJSONArray("only");
-        int left = s.optInt("n", 3);
-        for (int i = 0; i < all.length() && left > 0; i++) {
+        int room = s.optInt("n", 3);
+        for (int i = 0; i < all.length() && room > 0; i++) {
             JSONObject d = all.getJSONObject(i);
             if (only != null && !only.toString().contains("\"" + d.optString("route") + "\"")) continue;
-            if (walk > 0 && d.getLong("time") - walk < now) continue;
+            if (left(d.getLong("time"), walk, now, d.optBoolean("at"))) continue;
             d.put("walking", walk > 0).put("stop", s.optString("name")).put("sid", s.optString("id"));
             order.add(new long[]{d.getLong("time") - walk + skew, deps.size()});
             deps.add(d);
-            left--;
+            room--;
         }
         return offline;
+    }
+
+    /** Gone, or too soon to walk to. A bus standing at the stop past its time has not left. */
+    static boolean left(long time, long walk, long now, boolean at) {
+        return walk > 0 ? time - walk < now : time < now - 30 && !at;
     }
 
     /** Why Android won't let the widget fetch while the app is closed, or "" when it would: then it's really offline. */

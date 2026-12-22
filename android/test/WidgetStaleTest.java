@@ -20,6 +20,12 @@ public class WidgetStaleTest {
         check("fresh copy, nothing coming", BusWidget.emptyNote(false, false, true, now + 10 * h, now, clock), "No buses in the next 3 hours.");
         // Live answered with nothing: unchanged.
         check("live, nothing", BusWidget.emptyNote(false, true, false, 0, now, clock), "No buses on your routes in the next 3 hours.");
+        // No walk set: a bus over 30 s past has left, unless it is standing at the stop.
+        check("no walk, 31 s past", "" + BusWidget.left(now - 31, 0, now, false), "true");
+        check("no walk, 30 s past", "" + BusWidget.left(now - 30, 0, now, false), "false");
+        check("no walk, 90 s past but at the stop", "" + BusWidget.left(now - 90, 0, now, true), "false");
+        check("5 min walk, bus in 4 min", "" + BusWidget.left(now + 240, 300, now, false), "true");
+        check("5 min walk, bus in 6 min", "" + BusWidget.left(now + 360, 300, now, false), "false");
         System.exit(bad == 0 ? 0 : 1);
     }
 }
