@@ -77,3 +77,17 @@ test("a late bus standing at the stop stays, until the copy is too old to know",
   assert.doesNotMatch(old, /At stop|Due/);
   assert.match(old, /Bus in 9 min/);
 });
+
+test("only the Android app offers the leave alarm, and only with a walk time and a known bus", () => {
+  const buses = [bus(12 * 60, { trip: "t1", sched: NOW + 660 }), bus(27 * 60, { trip: "t2", sched: NOW + 1620, live: false })];
+  const html = (stop, list) => page.grouped({ id: "1", ...stop }, list, NOW);
+  assert.doesNotMatch(html({ walk: 5 }, buses), /Tell me when to leave|data-leave|data-alarm|alarm/);
+  page.YegApp = { setLeave() {}, leave: () => "" };
+  assert.match(html({ walk: 5 }, buses), /data-alarm="1\|t1\|1797900660">Tell me when to leave.*data-alarm="1\|t2\|1797901620">Tell me when to leave/s);
+  assert.match(html({ walk: 5 }, buses.slice(1)), /tap for alarm.*data-alarm="1\|t2\|/s);
+  assert.match(html({ walk: 5, list: "time" }, buses), /data-leave="1\|t1\|.*data-alarm="1\|t2\|/s);
+  assert.doesNotMatch(html({}, buses), /alarm|data-leave/);
+  assert.doesNotMatch(html({ walk: 5 }, [bus(12 * 60, { live: false })]), /alarm/);
+  page.YegApp = { sync() {} };
+  assert.doesNotMatch(html({ walk: 5 }, buses), /alarm|data-leave/);
+});
