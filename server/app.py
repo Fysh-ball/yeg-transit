@@ -332,27 +332,28 @@ class CgyLive:
         self.trips, self.ts, self.fetched, self.error, self.lock = {}, 0, 0.0, None, threading.Lock()
         self.raw = b""  # the last copy that parsed, as Calgary sent it
         self.seqs = {}  # trip_id -> {stop_id: its place in the trip, 0 if the feed gives none}
+        self.passes = {}  # (trip_id, stop_id, place in the trip) -> epoch, or None if skipped: a loop serves a stop twice
         self.cancelled = set()  # trip ids the agency called off; Calgary lists no stops for them, BC skips every one
 
     def get(self):
         return CALGARY_RT.get_bytes(CGY_RT_URL, 20)
 
     def load(self, f):
-        trips, places, cancelled = {}, {}, set()
+        trips, places, passes, cancelled = {}, {}, {}, set()
         for e in f.entity:
             if not e.HasField("trip_update"):
                 continue
-            stops, seqs = {}, {}
+            stops, seqs, trip = {}, {}, e.trip_update.trip.trip_id
             for u in e.trip_update.stop_time_update:
                 ev = u.departure if u.HasField("departure") else u.arrival
+                when = None if u.schedule_relationship == SKIPPED else (ev.time or None)
+                passes[trip, u.stop_id, u.stop_sequence] = when
                 if u.stop_id not in stops:
-                    seqs[u.stop_id] = u.stop_sequence
-                    stops[u.stop_id] = None if u.schedule_relationship == SKIPPED else (ev.time or None)
-            trip = e.trip_update.trip.trip_id
+                    seqs[u.stop_id], stops[u.stop_id] = u.stop_sequence, when
             trips[trip], places[trip] = stops, seqs
             if e.trip_update.trip.schedule_relationship == CANCELED:
                 cancelled.add(trip)
-        self.seqs, self.cancelled = places, cancelled
+        self.seqs, self.passes, self.cancelled = places, passes, cancelled
         return trips
 
     def refresh(self):
@@ -1471,8 +1472,12 @@ def city_route(c, db, parts, q):
                     if d["sched"] >= now:
                         cancelled.append({**d, "time": d["sched"], "live": False, "cancelled": True})
                     continue
-                if st and live.seqs.get(d["trip"], {}).get(stop[0], 0) > seq:  # only a later pass of a loop is left: this one has gone
+                first = live.seqs.get(d["trip"], {}).get(stop[0], 0)
+                if st and first > seq:  # only a later pass of a loop is left: this one has gone
                     continue
+                if st and first not in (0, seq):  # a later pass has its own time, or stays scheduled if the feed lists none
+                    this = d["trip"], stop[0], seq
+                    st = {stop[0]: live.passes[this]} if this in live.passes else None
                 t = st.get(stop[0], d["sched"]) if st else d["sched"]  # a stop the feed does not list stays scheduled
                 skipped = st and stop[0] in st and t is None
                 # Calgary dates evening predictions a day off (2026-12-07); no bus is 12 h late, so take the nearest day.
