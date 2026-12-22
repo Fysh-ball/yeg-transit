@@ -66,7 +66,7 @@ final class LeaveTime {
         switch (act) {
             case CANCELLED: return "Cancelled: the " + line;
             case CLOSED: return "Stop closed: the " + line;
-            case GONE: return "Check the app: the " + line;
+            case GONE: return "No longer listed: the " + line;
             default: return "Leave now for the " + line;
         }
     }
@@ -75,9 +75,9 @@ final class LeaveTime {
     String text(String stop, long walk, long now, boolean live, long lostSince, DateFormat clock) {
         String at = time(bus, clock);
         switch (act) {
-            case CANCELLED: return "The " + at + " bus from " + stop + " is not coming. Don't leave for it.";
-            case CLOSED: return "The " + at + " bus will not stop at " + stop + ". Don't leave for it.";
-            case GONE: return "The " + at + " bus from " + stop + " is no longer listed. It may be cancelled or already gone.";
+            case CANCELLED: return at + " from " + stop + ".";
+            case CLOSED: return "The " + at + " won't stop at " + stop + ".";
+            case GONE: return at + " from " + stop + ". Cancelled or already gone.";
             // The warning goes first: a locked screen shows only the first 40 letters or so.
             default: return (lostSince > 0 ? "No update since " + time(lostSince, clock) + ". " : "")
                 + "Bus at " + at + " from " + stop + (lostSince > 0 ? ", the last known time." : ".")
