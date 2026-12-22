@@ -40,7 +40,7 @@ const card = (stop, buses) => text(page.grouped({ id: "1", ...stop }, buses, NOW
 
 async function liveCard(departures, live_age) {
   answer = { now: NOW, live_age, alerts: [], stop: { lat: 53.5, lon: -113.5, where: "", code: "1", routes: "009" }, departures };
-  const el = { dataset: {}, classList: { toggle() {} }, toggleAttribute() {}, querySelector: () => null, querySelectorAll: () => [], innerHTML: "" };
+  const el = { dataset: {}, classList: { toggle() {} }, toggleAttribute() {}, contains: () => false, querySelector: () => null, querySelectorAll: () => [], innerHTML: "" };
   await page.renderStop({ id: "1", name: "Stop", tt: { to: NOW + 99 * 3600, rows: [] } }, el);
   return text(el.innerHTML);
 }

@@ -14,5 +14,5 @@ jobs:
       - run: python -m unittest discover -s tests
       - run: python -m compileall -q server tests
       - run: node --check web/app.js && node --check web/sw.js
-      - run: node --test tests/test_edge.mjs tests/test_card.mjs
+      - run: node --test tests/test_edge.mjs tests/test_card.mjs tests/test_sw.mjs
       - run: sh -n scripts/deploy.sh scripts/places.sh
