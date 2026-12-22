@@ -5,6 +5,9 @@
   <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
   <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
   <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+  <!-- "Leave now" on time with the phone asleep. The user grants it and can take it back; USE_EXACT_ALARM can't be refused. -->
+  <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
 
   <application android:label="Canada Bus" android:icon="@drawable/ic_launcher"
     android:theme="@style/App">
@@ -17,6 +20,7 @@
       </intent-filter>
     </activity>
     <receiver android:name=".Updater$Result" android:exported="false"/>
+    <receiver android:name=".LeaveAlarm" android:exported="false"/>
     <receiver android:name=".BusWidget" android:exported="true" android:label="Next buses">
       <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
       <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info"/>
