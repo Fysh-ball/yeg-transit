@@ -101,8 +101,9 @@ function row(d, now, walk = 0, stopId = "") {
   const lbl = (word, t) => `<small class="lbl">${word} ${t - now >= 3570 ? "at" : "in"}</small>${mins(t, now)}`;
   const when = atNow ? `<span class="due">At stop</span>` : d.time - now < 30 ? mins(d.time, now) : lbl(early ? "Leaves" : "Bus", d.time);
   const map = d.live && d.trip ? ` data-trip="${esc(d.trip)}" data-stop="${esc(stopId)}" title="Show this bus on a map"` : "";
-  return `<div class="dep"${map}><span class="route" style="background:${esc(bg)};color:${esc(fg)};--len:${routeLabel(d.route).length}">${esc(routeLabel(d.route))}</span>
-    <span class="head">${esc(headLabel(d.headsign, d.route))}</span><span class="when">${when}${tag}</span></div>`;
+  const tagName = map ? "button" : "div"; // a real button: Tab reaches it, Enter opens the map
+  return `<${tagName} class="dep${map ? " tap" : ""}"${map}><span class="route" style="background:${esc(bg)};color:${esc(fg)};--len:${routeLabel(d.route).length}">${esc(routeLabel(d.route))}</span>
+    <span class="head">${esc(headLabel(d.headsign, d.route))}</span><span class="when">${when}${tag}</span></${tagName}>`;
 }
 
 // Per-stop settings, like the wall board's: only my routes, walk time, how many routes.
@@ -222,8 +223,8 @@ function grouped(s, list, now, crossed = []) {
       return unit(lead(row(ds[0], now, walkOf(s), s.id).replace('</span><span class="when">', `<span class="then">${note}</span></span><span class="when">`)));
     }
     const then = ds.slice(1, 3).map((d) => Math.max(0, Math.round((d.time - now) / 60))).join(", ");
-    const head = row(ds[0], now, walkOf(s)).replace(/^<div class="dep"[^>]*>/, `<button class="dep grp-head" data-expand="${esc(key)}" aria-expanded="${open}">`)
-      .replace(/<\/div>$/, "</button>")
+    const head = row(ds[0], now, walkOf(s)).replace(/^<(?:div|button) class="dep[^>]*>/, `<button class="dep grp-head" data-expand="${esc(key)}" aria-expanded="${open}">`)
+      .replace(/<\/(?:div|button)>$/, "</button>")
       .replace('</span><span class="when">', `<span class="then">${then ? `then ${then} min` : "no more soon"}</span></span><span class="when">`);
     return unit(`${lead(head)}<div class="grp-body"${open ? "" : " hidden"}>${ds[0].live && ds[0].trip ? `<button class="dep map-link" data-trip="${esc(ds[0].trip)}" data-stop="${esc(s.id)}">Next bus on map \u203A</button>` : ""}${ds.slice(1).map((d) => row(d, now, walkOf(s), s.id)
       .replace(/<span class="head">[^<]*<\/span>/, `<span class="head">${d.live && d.trip ? "Show on map \u203A" : "Scheduled, no map"}</span>`)).join("")}</div>`);
@@ -239,7 +240,7 @@ function grouped(s, list, now, crossed = []) {
 function byTime(s, ds, off, now) {
   const run = ds.slice(0, 30).map((d, i) => {
     const r = row(d, now, walkOf(s), s.id);
-    return { time: d.time, html: `<div class="grp">${i ? r : r.replace('class="dep', 'class="dep lead').replace(/<\/div>$/, wave(s, d, now) + "</div>")}</div>` };
+    return { time: d.time, html: `<div class="grp">${i ? r : r.replace('class="dep', 'class="dep lead').replace(/<\/(div|button)>$/, wave(s, d, now) + "</$1>")}</div>` };
   });
   return card(s, run, off.map((d) => ({ time: d.time, html: offRow([d]) })), "bus", "buses");
 }
@@ -439,6 +440,17 @@ const none = (s, list) => `<p class="note">${s.walk && list.some((d) => !s.only 
 
 const endedNote = (s) => `<p class="note">The ${esc(agency(cityOf(s.id)))} timetable we have ended ${new Date(s.ended + "T12:00").toLocaleDateString("en-CA", { month: "short", day: "numeric" })}. We have no times for this stop.</p>`;
 
+// A redraw replaces every control. Focus goes to the same one in the new copy; if its bus has left, to the line in its place, else the card's Settings.
+const controlName = (e) => [e.tagName, e.ariaLabel, JSON.stringify(e.dataset), e.closest(".alert")?.querySelector("b").textContent].join("|");
+function redraw(el, html) {
+  const at = el.contains(document.activeElement) ? document.activeElement : null, name = at && controlName(at);
+  const rows = () => [...el.querySelectorAll(".deps button")], line = rows().indexOf(at);
+  el.innerHTML = html;
+  if (!at) return;
+  const same = [...el.querySelectorAll("a, button, input, select, summary")].find((e) => controlName(e) === name);
+  (same || (line >= 0 && rows()[Math.min(line, rows().length - 1)]) || el.querySelector("[data-settings]"))?.focus({ preventScroll: true });
+}
+
 async function renderStop(s, el) {
   const now = Math.floor(Date.now() / 1000);
   let body, offline = false;
@@ -462,7 +474,7 @@ async function renderStop(s, el) {
     if (e.message.startsWith("404 no such stop")) { // dropped by the agency: old saved times would send people to a dead stop (not any 404: an edge or proxy one is just down)
       body = `<div class="alert"><b>${agency(cityOf(s.id))} no longer lists this stop.</b> It may have closed or been renumbered.
         ${s.lat ? `<button data-near-stop="${esc(s.id)}">Stops near here</button>` : ""}</div>`;
-      el.innerHTML = stopHead(s) + body;
+      redraw(el, stopHead(s) + body);
       return;
     }
     offline = true;
@@ -476,7 +488,7 @@ async function renderStop(s, el) {
   const was = el.querySelector(".lead .when")?.textContent;
   const title = (d) => d.closest(".alert").querySelector("b").textContent;
   const reading = [...el.querySelectorAll(".alert details[open]")].map(title); // the 30 s refresh must not close a notice being read
-  el.innerHTML = stopHead(s) + (editing.has(s.id) ? settingsPanel(s) : "") + body;
+  redraw(el, stopHead(s) + (editing.has(s.id) ? settingsPanel(s) : "") + body);
   el.querySelectorAll(".alert details").forEach((d) => { d.open = reading.includes(title(d)); });
   el.classList.toggle("editing", editing.has(s.id));
   const now2 = el.querySelector(".lead .when");
@@ -862,8 +874,8 @@ function renderTabs() {
   const g = groupNames();
   if (group && !g.includes(group)) group = null;
   $("#groups").hidden = !g.length;
-  $("#groups").innerHTML = [...g, ""].map((x) =>
-    `<button class="chip" aria-pressed="${(x || null) === group}" data-group="${esc(x)}">${esc(x || "All")}</button>`).join("");
+  redraw($("#groups"), [...g, ""].map((x) =>
+    `<button class="chip" aria-pressed="${(x || null) === group}" data-group="${esc(x)}">${esc(x || "All")}</button>`).join(""));
 }
 function showGroup() {
   renderTabs();
@@ -884,7 +896,7 @@ $("#groups").onclick = (e) => {
 };
 
 // Bus map: tap a live bus. Leaflet loads on first use; the position is checked every 5 s while open (ETS moves it every 30 s).
-let mapState = null;
+let mapState = null, mapRow = null; // mapRow: the row that opened it
 function loadFile(src, integrity) {
   const css = src.endsWith(".css"), el = document.createElement(css ? "link" : "script");
   if (css) el.rel = "stylesheet";
@@ -914,6 +926,7 @@ function baseMap(map) {
   return gl;
 }
 async function openMap(dep) {
+  mapRow = dep;
   const s = stops.find((x) => x.id === dep.dataset.stop);
   const g = dep.closest(".grp")?.querySelector(".grp-head") || dep; // rows inside a group carry no route or headsign
   const label = g.querySelector(".route"), head = g.querySelector(".head").firstChild.textContent;
@@ -1229,7 +1242,14 @@ let fitMapBox;
 function closeMap() { if (mapState) clearInterval(mapState.timer); $("#map-sheet").close(); }
 $("#map-close").onclick = closeMap;
 $("#live-map").onclick = openLiveMap;
-$("#map-sheet").addEventListener("close", () => mapState && clearInterval(mapState.timer));
+$("#map-sheet").addEventListener("close", () => {
+  if (mapState) clearInterval(mapState.timer);
+  if (mapRow && !mapRow.isConnected) { // the card was redrawn under the map, so the browser has no row to give focus back to
+    const card = $("#stops").querySelector(`[data-id="${CSS.escape(mapRow.dataset.stop)}"]`);
+    (card?.querySelector(`.dep[data-trip="${CSS.escape(mapRow.dataset.trip)}"]`) || card?.querySelector("[data-settings]"))?.focus({ preventScroll: true });
+  }
+  mapRow = null;
+});
 $("#map-sheet").addEventListener("click", (e) => { if (e.target.id === "map-sheet") closeMap(); }); // tap the backdrop
 
 // Onboarding: the empty screen offers the two ways in; tips show once, after the first stop's settings.
@@ -1409,4 +1429,4 @@ window.addEventListener("pageshow", (e) => e.persisted && renderAll()); // back 
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { renderAll(); wake(); nearestGroup(); } });
 // The version this page runs, from its own script tag (bumped with every release), so you can tell an update arrived.
 $("#version").textContent = `Version ${(document.querySelector('script[src*="app.js"]')?.src.match(/v=(\d+)/) || [, "?"])[1]}`;
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=138").catch((e) => console.warn("sw:", e.message));
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=139").catch((e) => console.warn("sw:", e.message));
