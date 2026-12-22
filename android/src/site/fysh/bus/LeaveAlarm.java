@@ -127,13 +127,11 @@ public class LeaveAlarm extends BroadcastReceiver {
                 + "/departures?n=30", SystemClock.elapsedRealtime() + LOOK_MS));
             JSONArray all = r.getJSONArray("departures");
             JSONObject d = find(all, a);
-            if (d != null) {
-                answer = d.getLong("time") + System.currentTimeMillis() / 1000 - r.getLong("now"); // on the phone's clock
-                live = d.optBoolean("live") && r.optLong("live_age") <= 120;
-            } else if (find(r.optJSONArray("cancelled"), a) != null) answer = LeaveTime.CANCELLED;
-            else if (find(r.optJSONArray("closed"), a) != null) answer = LeaveTime.CLOSED;
-            // a full list that ends before our bus says nothing about it
-            else if (all.length() < 30 || all.getJSONObject(all.length() - 1).getLong("time") > a.getLong("bus")) answer = LeaveTime.UNLISTED;
+            live = d != null && d.optBoolean("live");
+            answer = LeaveTime.answer(a.optBoolean("live"), r.isNull("live_age") ? -1 : Math.max(0, r.getLong("live_age")),
+                d != null, d == null ? 0 : d.getLong("time") + System.currentTimeMillis() / 1000 - r.getLong("now"), live, // on the phone's clock
+                find(r.optJSONArray("cancelled"), a) != null, find(r.optJSONArray("closed"), a) != null,
+                all.length(), all.length() == 0 ? 0 : all.getJSONObject(all.length() - 1).getLong("time"), a.getLong("bus"));
         } catch (Exception e) {
             android.util.Log.w("yeg", "leave alarm, keeping the last time: " + e);
         }

@@ -50,6 +50,26 @@ public class LeaveTimeTest {
         check("look again, 2.5 min out", LeaveTime.plan(bus, bus, walk, 1796592150L).check, 1796592240L);
         check("no more looks, 1 min out", LeaveTime.plan(bus, bus, walk, 1796592240L).check, 0);
 
+        // One answer from the server: (was live, feed age, listed, time, live, cancelled, closed, buses listed, last one's time, time we hold)
+        check("answer: listed, later", LeaveTime.answer(true, 20, true, 1796592960L, true, false, false, 12, bus + 3600, bus), 1796592960L);
+        check("answer: cancelled", LeaveTime.answer(true, 20, false, 0, false, true, false, 12, bus + 3600, bus), LeaveTime.CANCELLED);
+        check("answer: stop closed", LeaveTime.answer(true, 20, false, 0, false, false, true, 12, bus + 3600, bus), LeaveTime.CLOSED);
+        check("answer: off a short list", LeaveTime.answer(true, 20, false, 0, false, false, false, 12, bus + 3600, bus), LeaveTime.UNLISTED);
+        check("answer: a full list ends before our bus", LeaveTime.answer(true, 20, false, 0, false, false, false, 30, bus - 60, bus), LeaveTime.NO_ANSWER);
+        // A busy stop: 30 buses, the last at 9:33 PM. Ours slipped from 9:30 to 9:36, so it is past the end of the list, not gone.
+        check("answer: slipped past the end of a full list", LeaveTime.answer(true, 20, false, 0, false, false, false, 30, bus + 180, bus), LeaveTime.NO_ANSWER);
+        check("answer: off a full list that runs an hour past it", LeaveTime.answer(true, 20, false, 0, false, false, false, 30, bus + 3600, bus), LeaveTime.UNLISTED);
+        // The city's live feed stalls: the server falls back to the timetable (9:20 PM). Our live 9:30 is the last known time.
+        check("answer: feed stalled, timetable instead", LeaveTime.answer(true, 200, true, bus - 600, false, false, false, 12, bus + 3600, bus), LeaveTime.NO_ANSWER);
+        check("answer: no feed at all", LeaveTime.answer(true, -1, true, bus - 600, false, false, false, 12, bus + 3600, bus), LeaveTime.NO_ANSWER);
+        // Timetable time already past, so a stalled server drops the late bus from the list: that is not a cancelled bus.
+        check("answer: feed stalled, late bus dropped", LeaveTime.answer(true, 200, false, 0, false, false, false, 12, bus + 3600, bus), LeaveTime.NO_ANSWER);
+        check("answer: a 10 min old copy from the edge", LeaveTime.answer(true, 600, true, bus + 60, true, false, false, 12, bus + 3600, bus), LeaveTime.NO_ANSWER);
+        // Calgary's feed is often 2 to 3 min old and the server still calls it live.
+        check("answer: Calgary, 150 s old", LeaveTime.answer(true, 150, true, bus + 60, true, false, false, 12, bus + 3600, bus), bus + 60);
+        check("answer: a city with no live feed", LeaveTime.answer(false, -1, true, bus, false, false, false, 12, bus + 3600, bus), bus);
+        check("answer: live feed fine, bus back on the timetable", LeaveTime.answer(true, 20, true, bus - 600, false, false, false, 12, bus + 3600, bus), bus - 600);
+
         // A failed look, or none for over 5 min, means the time is only the last one known.
         check("last look worked", LeaveTime.lost(false, now - 60, now), false);
         check("last look failed", LeaveTime.lost(true, now - 180, now), true);

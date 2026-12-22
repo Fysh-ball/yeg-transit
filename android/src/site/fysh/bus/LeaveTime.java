@@ -10,6 +10,8 @@ final class LeaveTime {
     /** What a look at the live times can say instead of a bus time. */
     static final long NO_ANSWER = 0, CANCELLED = -1, CLOSED = -2, UNLISTED = -3;
 
+    static final int FULL = 30; // the most departures the server lists
+
     final Act act;
     final long bus, leave;
     final long check; // when to look again, 0 for not before leaving
@@ -25,6 +27,24 @@ final class LeaveTime {
             : answer == UNLISTED || bus < now ? Act.GONE : left <= 0 ? Act.LEAVE : Act.WAIT;
         long step = left > 3600 ? 900 : left > 1200 ? 300 : 120;
         return new LeaveTime(act, bus, leave, left <= 90 ? 0 : Math.min(now + step, leave - 60));
+    }
+
+    /**
+     * What one answer from the server says about our bus: its time, or one of the words above.
+     * wasLive: the time we hold came from a live bus. age: seconds since the city's live feed moved, -1 for none. listed: our bus
+     * is among the count departures, at time, live or not. last: when the last of them goes.
+     */
+    static long answer(boolean wasLive, long age, boolean listed, long time, boolean live, boolean cancelled, boolean closed,
+                       int count, long last, long known) {
+        if (cancelled) return CANCELLED;
+        if (closed) return CLOSED;
+        // A stalled feed: the server falls back to the timetable, or drops a late bus. The live time we hold is better, so keep it.
+        // 180: the server still calls Calgary's live at that age; without a live bus it gave up at 120.
+        boolean stalled = age < 0 || age > (listed && live ? 180 : 120);
+        if (stalled && (wasLive || live)) return NO_ANSWER;
+        if (listed) return time;
+        // A full list may end before our bus, or the bus slipped past its end. Half an hour beyond our time, it is really off it.
+        return count < FULL || last > known + 1800 ? UNLISTED : NO_ANSWER;
     }
 
     /** The time is only the last one known: the last look failed, or Android let none run for a while. */
