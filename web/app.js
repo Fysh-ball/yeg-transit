@@ -86,6 +86,32 @@ function headLabel(h, r) {
   return h.startsWith(n + " ") ? h.slice(n.length + 1) : h;
 }
 
+// Android app only: "Tell me when to leave" for a bus at a stop with a walk time. A browser can't wake a phone without a push server.
+const leaves = new Map(); // "stop|trip|timetable time" -> what the app's alarm needs, as fresh as the last refresh
+function leaveKey(stopId, d, now, walk) {
+  if (!window.YegApp?.setLeave || !stopId || !walk || !d.trip) return "";
+  const key = `${stopId}|${d.trip}|${d.sched}`, skew = Math.round(Date.now() / 1000) - now;
+  leaves.set(key, { stop: stopId, trip: d.trip, sched: d.sched, time: d.time + skew, walk, live: !!d.live,
+    line: `${routeLabel(d.route)} ${headLabel(d.headsign, d.route)}`.trim().slice(0, 120) });
+  return key;
+}
+const leaveButton = (key) => (key ? `<button class="dep map-link" type="button" data-alarm="${esc(key)}">Tell me when to leave</button>` : "");
+// A live bus opens the map, which has the button. A scheduled one has no map: its line opens onto the button.
+function leaveUnder(s, d, now) {
+  const key = d.live ? "" : leaveKey(s.id, d, now, walkOf(s));
+  return key && `<div class="grp-body"${expanded.has(key) ? "" : " hidden"}>${leaveButton(key)}</div>`;
+}
+function showLeave() {
+  const a = JSON.parse(window.YegApp?.leave?.() || "null");
+  $("#leave").hidden = !a;
+  if (!a) return;
+  const said = a.told ? `Leave now for the ${a.line}. Bus at ${clock(a.bus)}.`
+    : `Alarm set: leave at ${clock(a.bus - a.walk * 60)} for the ${a.line}. Bus at ${clock(a.bus)} from ${a.name}.`;
+  if ($("#leave span").textContent !== said) $("#leave span").textContent = said;
+  $("#leave button").textContent = a.told ? "OK" : "Cancel";
+  $("#leave button").onclick = () => { YegApp.cancelLeave(); showLeave(); };
+}
+
 // One timer, the bus. With a walk time set, a badge under it says when to leave for it (two timers read as one, 2026-10-23).
 function row(d, now, walk = 0, stopId = "") {
   const bg = "var(--accent)"; // one brand green, not ETS route colours, so nobody takes this for the official app
@@ -100,8 +126,10 @@ function row(d, now, walk = 0, stopId = "") {
   // Every countdown says what it counts to; "at" when an hour or more out, where mins() shows a clock time.
   const lbl = (word, t) => `<small class="lbl">${word} ${t - now >= 3570 ? "at" : "in"}</small>${mins(t, now)}`;
   const when = atNow ? `<span class="due">At stop</span>` : d.time - now < 30 ? mins(d.time, now) : lbl(early ? "Leaves" : "Bus", d.time);
-  const map = d.live && d.trip ? ` data-trip="${esc(d.trip)}" data-stop="${esc(stopId)}" title="Show this bus on a map"` : "";
-  const tagName = map ? "button" : "div"; // a real button: Tab reaches it, Enter opens the map
+  const key = leaveKey(stopId, d, now, walk);
+  const map = d.live && d.trip ? ` data-trip="${esc(d.trip)}" data-stop="${esc(stopId)}"${key && ` data-leave="${esc(key)}"`} title="Show this bus on a map"`
+    : key && ` data-expand="${esc(key)}" aria-expanded="${expanded.has(key)}"`;
+  const tagName = map ? "button" : "div"; // a real button: Tab reaches it, Enter opens it
   return `<${tagName} class="dep${map ? " tap" : ""}"${map}><span class="route" style="background:${esc(bg)};color:${esc(fg)};--len:${routeLabel(d.route).length}">${esc(routeLabel(d.route))}</span>
     <span class="head">${esc(headLabel(d.headsign, d.route))}</span><span class="when">${when}${tag}</span></${tagName}>`;
 }
@@ -219,15 +247,16 @@ function grouped(s, list, now, crossed = []) {
     // The soonest bus leads: the first card on screen shows it big, with a wave that fills as the bus gets closer.
     const lead = (h) => i ? h : h.replace('class="dep', 'class="dep lead').replace(/<\/(div|button)>$/, wave(s, ds[0], now) + "</$1>");
     if (ds.length === 1) { // one bus: nothing to expand, the line itself opens the map
-      const note = ds[0].live && ds[0].trip ? "no more soon \u00B7 tap for map" : "no more soon";
-      return unit(lead(row(ds[0], now, walkOf(s), s.id).replace('</span><span class="when">', `<span class="then">${note}</span></span><span class="when">`)));
+      const note = ds[0].live && ds[0].trip ? "no more soon \u00B7 tap for map" : leaveUnder(s, ds[0], now) ? "no more soon \u00B7 tap for alarm" : "no more soon";
+      return unit(lead(row(ds[0], now, walkOf(s), s.id).replace('</span><span class="when">', `<span class="then">${note}</span></span><span class="when">`)) + leaveUnder(s, ds[0], now));
     }
     const then = ds.slice(1, 3).map((d) => Math.max(0, Math.round((d.time - now) / 60))).join(", ");
     const head = row(ds[0], now, walkOf(s)).replace(/^<(?:div|button) class="dep[^>]*>/, `<button class="dep grp-head" data-expand="${esc(key)}" aria-expanded="${open}">`)
       .replace(/<\/(?:div|button)>$/, "</button>")
       .replace('</span><span class="when">', `<span class="then">${then ? `then ${then} min` : "no more soon"}</span></span><span class="when">`);
-    return unit(`${lead(head)}<div class="grp-body"${open ? "" : " hidden"}>${ds[0].live && ds[0].trip ? `<button class="dep map-link" data-trip="${esc(ds[0].trip)}" data-stop="${esc(s.id)}">Next bus on map \u203A</button>` : ""}${ds.slice(1).map((d) => row(d, now, walkOf(s), s.id)
-      .replace(/<span class="head">[^<]*<\/span>/, `<span class="head">${d.live && d.trip ? "Show on map \u203A" : "Scheduled, no map"}</span>`)).join("")}</div>`);
+    const ask = leaveKey(s.id, ds[0], now, walkOf(s));
+    return unit(`${lead(head)}<div class="grp-body"${open ? "" : " hidden"}>${ds[0].live && ds[0].trip ? `<button class="dep map-link" data-trip="${esc(ds[0].trip)}" data-stop="${esc(s.id)}"${ask && ` data-leave="${esc(ask)}"`}>Next bus on map \u203A</button>` : ""}${leaveButton(ask)}${ds.slice(1).map((d) => row(d, now, walkOf(s), s.id)
+      .replace(/<span class="head">[^<]*<\/span>/, `<span class="head">${d.live && d.trip ? "Show on map \u203A" : leaveUnder(s, d, now) ? "Set an alarm \u203A" : "Scheduled, no map"}</span>`) + leaveUnder(s, d, now)).join("")}</div>`);
   });
   const lines = new Map();
   for (const d of off) {
@@ -240,7 +269,7 @@ function grouped(s, list, now, crossed = []) {
 function byTime(s, ds, off, now) {
   const run = ds.slice(0, 30).map((d, i) => {
     const r = row(d, now, walkOf(s), s.id);
-    return { time: d.time, html: `<div class="grp">${i ? r : r.replace('class="dep', 'class="dep lead').replace(/<\/(div|button)>$/, wave(s, d, now) + "</$1>")}</div>` };
+    return { time: d.time, html: `<div class="grp">${i ? r : r.replace('class="dep', 'class="dep lead').replace(/<\/(div|button)>$/, wave(s, d, now) + "</$1>")}${leaveUnder(s, d, now)}</div>` };
   });
   return card(s, run, off.map((d) => ({ time: d.time, html: offRow([d]) })), "bus", "buses");
 }
@@ -765,6 +794,11 @@ document.addEventListener("click", (e) => {
   }
   const dep = e.target.closest(".dep[data-trip]");
   if (dep) openMap(dep);
+  const alarm = e.target.closest("[data-alarm]");
+  if (alarm) {
+    if (alarm.closest("#map-sheet")) closeMap();
+    YegApp.setLeave(JSON.stringify(leaves.get(alarm.dataset.alarm)));
+  }
   const gear = e.target.closest("[data-settings]");
   if (gear) {
     const id = gear.dataset.settings;
@@ -932,6 +966,8 @@ async function openMap(dep) {
   const label = g.querySelector(".route"), head = g.querySelector(".head").firstChild.textContent;
   $("#map-title").innerHTML = `Route ${esc(label.textContent)} to ${esc(head)}<span class="sub">${esc(s ? s.name : "")}</span>`;
   $("#map-note").textContent = "Finding the bus...";
+  $("#map-leave").hidden = !dep.dataset.leave;
+  $("#map-leave").dataset.alarm = dep.dataset.leave || "";
   $("#map-sheet").showModal(); fitMapBox();
   if (!await sheetMap()) return;
   const m = mapState;
@@ -973,6 +1009,7 @@ async function sheetMap() {
 async function openLiveMap() {
   $("#map-title").innerHTML = `Every bus, live<span class="sub">Tap a bus to see where it's going</span>`;
   $("#map-note").textContent = "Finding buses...";
+  $("#map-leave").hidden = true;
   $("#map-sheet").showModal(); fitMapBox();
   if (!await sheetMap()) return;
   const m = mapState, home = stops.find((s) => s.lat && cityOf(s.id) === city);
@@ -1339,6 +1376,7 @@ function tick() {
   const now = new Date(), h = now.getHours();
   $("#clock").textContent = now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   document.body.classList.toggle("night", nightFrom !== "off" && (h >= +nightFrom || h < 6));
+  showLeave();
   checkStale();
 }
 // A tab left open can fall behind (a sleeping laptop, a frozen tab, a stop's settings left open, a new release):
@@ -1429,4 +1467,4 @@ window.addEventListener("pageshow", (e) => e.persisted && renderAll()); // back 
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { renderAll(); wake(); nearestGroup(); } });
 // The version this page runs, from its own script tag (bumped with every release), so you can tell an update arrived.
 $("#version").textContent = `Version ${(document.querySelector('script[src*="app.js"]')?.src.match(/v=(\d+)/) || [, "?"])[1]}`;
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=139").catch((e) => console.warn("sw:", e.message));
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=140").catch((e) => console.warn("sw:", e.message));
