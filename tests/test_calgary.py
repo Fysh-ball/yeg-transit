@@ -238,6 +238,54 @@ class CalgaryLive(unittest.TestCase):
         self.assertTrue(d["departures"][0]["live"])
 
 
+def loop_feed(ts, *passes):
+    """One trip's updates as the agencies send them: (stop, stop_sequence, epoch or None if skipped) for each stop still ahead."""
+    from google.transit import gtfs_realtime_pb2 as g
+    f = g.FeedMessage(); f.header.gtfs_realtime_version = "2.0"; f.header.timestamp = ts
+    e = f.entity.add(); e.id = "1"; e.trip_update.trip.trip_id = "t1"
+    for stop, seq, when in passes:
+        u = e.trip_update.stop_time_update.add(); u.stop_id, u.stop_sequence = stop, seq
+        if when is None:
+            u.schedule_relationship = u.SKIPPED
+        else:
+            u.departure.time = when
+    return f.SerializeToString()
+
+
+class LoopTrip(unittest.TestCase):
+    """t1 leaves 6451 at 08:00 (stop 1), calls at 112 at 08:10 (stop 2) and is back at 6451 at 08:40 (stop 3)."""
+    def board(self, city, *passes):
+        """6451's rows at 07:55 as (local time, live), for passes given as (stop, stop_sequence, (hour, minute) or None)."""
+        tz = app.ZoneInfo(app.FEEDS[city]["tz"])
+        at = lambda h, m: int(datetime(2026, 11, 10, h, m, tzinfo=tz).timestamp())
+        now = at(7, 55)
+        raw = loop_feed(now - 10, *[(stop, seq, when and at(*when)) for stop, seq, when in passes])
+        with tempfile.TemporaryDirectory() as d:
+            zp, path = os.path.join(d, "z.zip"), os.path.join(d, "c.db")
+            build(zp); app.import_gtfs(zp, path)
+            db = sqlite3.connect(path); self.addCleanup(db.close)
+            db.execute("INSERT INTO stop_times (trip_id, stop_id, seq, dep) VALUES ('t1', '6451', 3, ?)", (8 * 3600 + 40 * 60,))
+            with mock.patch.object(app, "CGYLIVE", app.CgyLive()), mock.patch.object(app, "BCLIVE", app.BcLive()), \
+                    mock.patch.object(app, "CALGARY_RT", app.Host("test", 25, 3000)), \
+                    mock.patch.object(app, "BCT_RT", app.Host("test", 30, 3000)), \
+                    mock.patch.object(app.time, "time", lambda: now), mock.patch.object(app, "fetch", lambda u, t: io.BytesIO(raw)):
+                rows = app.city_route(city, db, ["stops", f"{city}:6451", "departures"], {})[0]["departures"]
+        return [(datetime.fromtimestamp(r["time"], tz).strftime("%H:%M"), r["live"]) for r in rows]
+
+    def test_each_pass_shows_its_own_live_time(self):
+        for city in ("cgy", "cwv"):
+            with self.subTest(city=city):
+                self.assertEqual(self.board(city, ("6451", 1, (8, 4)), ("112", 2, (8, 15)), ("6451", 3, (8, 46))),
+                                 [("08:04", True), ("08:46", True)])
+
+    def test_a_pass_the_feed_does_not_list_stays_on_the_timetable(self):
+        self.assertEqual(self.board("cgy", ("6451", 1, (8, 4)), ("112", 2, (8, 15))), [("08:04", True), ("08:40", False)])
+
+    def test_skipping_one_pass_keeps_the_other(self):
+        self.assertEqual(self.board("cgy", ("6451", 1, (8, 4)), ("6451", 3, None)), [("08:04", True)])
+        self.assertEqual(self.board("cgy", ("6451", 1, None), ("6451", 3, (8, 46))), [("08:46", True)])
+
+
 def vehicles(ts, *rows):
     from google.transit import gtfs_realtime_pb2 as g
     f = g.FeedMessage(); f.header.gtfs_realtime_version = "2.0"; f.header.timestamp = ts
