@@ -922,13 +922,20 @@ def connections(db, stop_id, route):
     return out
 
 
-def transfer(db, stop_id, route, off, at, to, walk_m):
+def transfer(db, stop_id, route, off, at, to, walk_m, headsign=""):
     """For route's next buses at stop_id: live arrival at off, and whether the 'to' bus at 'at' you'd plan
-    on still connects. Change time: 1 min, plus the walk at about 1 m/s."""
+    on still connects. Change time: 1 min, plus the walk at about 1 m/s. Only buses to headsign count; a name the
+    timetable no longer has at that stop (renamed since it was saved) goes by the route alone."""
     now = int(time.time())
     change = 60 + walk_m
     ride = [d for d in departures(db, stop_id, 500) if d["route"] == route][:4]
     nexts = [d for d in departures(db, at, 500) if d["route"] == to]
+    same_way = [d for d in nexts if d["headsign"] == headsign]
+    if same_way or db.execute("""SELECT 1 FROM stop_times st JOIN trips t USING(trip_id) JOIN routes r USING(route_id)
+            WHERE st.stop_id=? AND r.short=? AND t.headsign=?
+              AND t.service_id IN (SELECT service_id FROM service_dates WHERE date>=?) LIMIT 1""",
+                              (at, to, headsign, datetime.fromtimestamp(now, TZ).strftime("%Y%m%d"))).fetchone():
+        nexts = same_way
     out = []
     for d in ride:
         hop = db.execute("""SELECT b.dep - a.dep FROM stop_times a JOIN stop_times b USING(trip_id)
@@ -1763,7 +1770,8 @@ class Handler(SimpleHTTPRequestHandler):
             if parts[2] == "connections":
                 return self.json(connections(db, stop[0], q["route"]), cache=3600)
             if parts[2] == "transfer":
-                return self.json(transfer(db, stop[0], q["route"], q["off"], q["at"], q["to"], int(q.get("walk_m", 0))))
+                return self.json(transfer(db, stop[0], q["route"], q["off"], q["at"], q["to"], int(q.get("walk_m", 0)),
+                                          q.get("headsign", "")))
             if parts[2] == "timetable":
                 now = int(time.time())
                 hours = min(int(q.get("hours", 30)), 48)

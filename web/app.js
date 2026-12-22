@@ -317,7 +317,7 @@ function settingsPanel(s) {
       <button type="button" data-move="1"${at < shown.length - 1 ? "" : " disabled"}>Down</button></span></div>` : ""}
     <label>Buses to show <select data-set="n">${opt([3, 4, 5, 6, 8, 10], s.n || 3, String)}</select></label>
     <label>List <select data-set="list">${opt(["", "time"], s.list || "", (v) => (v ? "All buses by time" : "Grouped by route"))}</select></label>
-    ${all.length ? `<label>I change buses: ride <select data-set="ride">${opt(["", ...(s.only || all)], s.xfer?.route || "",
+    ${all.length && cityOf(s.id) === "yeg" ? `<label>I change buses: ride <select data-set="ride">${opt(["", ...(s.only || all)], s.xfer?.route || "",
       (v) => (v ? esc(routeLabel(v)) : "No"))}</select></label>${s.xfer ? xferPicker(s) : ""}` : ""}
     <button class="primary" data-settings="${esc(s.id)}">Done</button></div>`;
 }
@@ -365,13 +365,13 @@ function xferPicker(s) {
 function xferLine(s, x, now) {
   const walk = walkOf(s) * 60, t = x.trips.find((t) => t.time - walk >= now - 30);
   if (!t) return "";
-  const to = `${esc(routeLabel(s.xfer.to))} ${esc(headLabel(s.xfer.headsign, s.xfer.to))}`;
+  const to = `${esc(routeLabel(s.xfer.to))} ${esc(headLabel(t.plan?.headsign || s.xfer.headsign || "", s.xfer.to))}`;
   const lead = `${clock(t.time)} ${esc(routeLabel(s.xfer.route))}, change to ${to} at ${esc(s.xfer.at_name)}: `;
   const spare = Math.max(0, Math.round(t.slack / 60));
   const text = t.status === "on_track" ? `on track, ${spare} min to spare`
     : t.status === "tight" ? `tight, ${spare ? `${spare} min` : "under a minute"} to spare`
     : t.status === "missed" ? `likely missed. ${t.next ? `Next one at ${clock(t.next.time)}` : "No later one in the next 3 hours"}.`
-    : `no ${esc(routeLabel(s.xfer.to))} in the next 3 hours.`;
+    : "none in the next 3 hours.";
   return `<p class="xfer ${t.status || "none"}">${lead}${text}</p>`;
 }
 
@@ -441,7 +441,7 @@ async function renderStop(s, el) {
   let body, offline = false;
   try {
     const x = s.xfer?.to && api(`stops/${encodeURIComponent(s.id)}/transfer?` + new URLSearchParams(
-      { route: s.xfer.route, off: s.xfer.off, at: s.xfer.at, to: s.xfer.to, walk_m: s.xfer.walk_m }))
+      { route: s.xfer.route, off: s.xfer.off, at: s.xfer.at, to: s.xfer.to, headsign: s.xfer.headsign || "", walk_m: s.xfer.walk_m }))
       .catch((e) => ({ error: e.message })); // said on the card: a missing line would read as no transfer to make
     const d = await api(`stops/${encodeURIComponent(s.id)}/departures?n=30`);
     if (d.stop.routes) s.allRoutes = d.stop.routes.split(",");
@@ -1405,4 +1405,4 @@ window.addEventListener("pageshow", (e) => e.persisted && renderAll()); // back 
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { renderAll(); wake(); nearestGroup(); } });
 // The version this page runs, from its own script tag (bumped with every release), so you can tell an update arrived.
 $("#version").textContent = `Version ${(document.querySelector('script[src*="app.js"]')?.src.match(/v=(\d+)/) || [, "?"])[1]}`;
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=136").catch((e) => console.warn("sw:", e.message));
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=137").catch((e) => console.warn("sw:", e.message));
