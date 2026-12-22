@@ -3,6 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 JAR=$HOME/Android/Sdk/platforms/android-35/android.jar
+rm -rf /tmp/widget-test  # a compile error must fail, not run the last classes
 mkdir -p /tmp/widget-test
 BT=$HOME/Android/Sdk/build-tools/35.0.0
 "$BT/aapt2" compile --dir res -o /tmp/widget-test/res.zip
