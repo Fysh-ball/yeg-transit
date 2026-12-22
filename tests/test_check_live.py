@@ -41,13 +41,31 @@ def site(shows, live_age=10):  # the site's answer for stop 1407: route 002 at `
         {"trip": "T1", "route": "002", "live": True, "time": NOW + shows * 60, "sched": NOW + 43 * 60}]}).encode()
 
 
-def calgary(cities=("yeg", "cgy"), buses=1, age=20, live_age=30):  # the site's three Calgary answers, healthy by default
+def city_answers(code, buses, age, live_age):
     b = "https://canadabus.org/api/"
     v = json.dumps({"now": NOW, "age": age, "buses": [[51.0, -114.0, 0, "10", "x", "t"]] * buses}).encode()
     d = json.dumps({"now": NOW, "live_age": live_age, "departures": []}).encode()
     # three each: a fault gets a second and a third look
-    return {b + "cities": [json.dumps({"cities": list(cities)}).encode()], b + "vehicles": [v, v, v],
-            b + f"stops/{check_live.CGY_STOP}/departures": [d, d, d]}
+    return {b + f"vehicles?city={code}": [v, v, v], b + f"stops/{check_live.CITIES[code]['stop']}/departures": [d, d, d]}
+
+
+def calgary(cities=("yeg", "cgy", "yyj"), buses=1, age=20, live_age=30):  # the city list and Calgary's two answers, healthy by default
+    return {"https://canadabus.org/api/cities": [json.dumps({"cities": list(cities)}).encode()],
+            **city_answers("cgy", buses, age, live_age)}
+
+
+def bc(buses=1, age=20, live_age=30):
+    return city_answers("yyj", buses, age, live_age)
+
+
+def fake_urlopen(answers):
+    """answers: url -> list of bytes or exceptions, one per fetch."""
+    def urlopen(req, timeout):
+        a = answers[req.full_url.split("?n=")[0]].pop(0)
+        if isinstance(a, Exception):
+            raise a
+        return io.BytesIO(a)
+    return urlopen
 
 
 class CheckLive(unittest.TestCase):
@@ -62,19 +80,13 @@ class CheckLive(unittest.TestCase):
             self.addCleanup(p.stop)
 
     def run_check(self, answers, *argv):
-        """answers: url -> list of bytes or exceptions, one per fetch."""
-        def urlopen(req, timeout):
-            a = answers[req.full_url.split("?")[0]].pop(0)
-            if isinstance(a, Exception):
-                raise a
-            return io.BytesIO(a)
         out = io.StringIO()
-        with mock.patch.object(check_live.urllib.request, "urlopen", urlopen), redirect_stdout(out):
+        with mock.patch.object(check_live.urllib.request, "urlopen", fake_urlopen(answers)), redirect_stdout(out):
             return check_live.main(list(argv)), out.getvalue()
 
-    def answers(self, *site_answers, ets=None, vp=None, cgy=None):
+    def answers(self, *site_answers, ets=None, vp=None, cgy=None, yyj=None):
         return {check_live.RT_URL: [ets or ets_feed()], check_live.VP_URL: [vp or empty().SerializeToString()],
-                "https://canadabus.org/api/stops/1407/departures": list(site_answers), **(cgy or calgary())}
+                "https://canadabus.org/api/stops/1407/departures": list(site_answers), **(cgy or calgary()), **(yyj or bc())}
 
     def test_a_right_time_passes(self):
         self.assertEqual(self.run_check(self.answers(site(45)))[0], 0)
@@ -219,51 +231,45 @@ class CheckLive(unittest.TestCase):
     NOON = 1_800_000_000 + 0  # 2027-01-15 ~08:00 UTC, so 02:00 in Calgary (UTC-6): the night window
     DAY = NOON + 9 * 3600  # 11:00 in Calgary
 
-    def calgary_run(self, cgy, now=None):
-        out = []
-        def urlopen(req, timeout):
-            a = cgy[req.full_url.split("?")[0]].pop(0)
-            if isinstance(a, Exception):
-                raise a
-            return io.BytesIO(a)
-        with mock.patch.object(check_live.urllib.request, "urlopen", urlopen):
-            return check_live.check_calgary("https://canadabus.org", now or self.DAY)
+    def cities_run(self, cgy=None, now=None, yyj=None):
+        with mock.patch.object(check_live.urllib.request, "urlopen", fake_urlopen({**(cgy or calgary()), **(yyj or bc())})):
+            return check_live.check_cities("https://canadabus.org", now or self.DAY)
 
     def test_a_healthy_calgary_passes(self):
-        self.assertEqual(self.calgary_run(calgary()), ([], []))
+        self.assertEqual(self.cities_run(calgary()), ([], []))
         self.assertEqual(self.run_check(self.answers(site(45)))[0], 0)  # and main() still exits 0 with it
 
     def test_an_empty_bus_list_by_day_is_wrong_but_not_at_night(self):
-        w, k = self.calgary_run(calgary(buses=0))
+        w, k = self.cities_run(calgary(buses=0))
         self.assertIn("empty during the day", w[0])
         self.assertEqual(k, ["upstream data.calgary.ca buses"])
-        self.assertEqual(self.calgary_run(calgary(buses=0), self.NOON), ([], []))
+        self.assertEqual(self.cities_run(calgary(buses=0), self.NOON), ([], []))
 
     def test_the_day_window_is_alberta_utc_minus_6(self):
         # 12:30 UTC is 06:30 on Alberta's permanent UTC-6 (05:30 on the old MST): inside the day window.
-        w, k = self.calgary_run(calgary(buses=0), self.NOON + 4 * 3600 + 1800)
+        w, k = self.cities_run(calgary(buses=0), self.NOON + 4 * 3600 + 1800)
         self.assertIn("empty during the day", w[0])
 
     def test_a_stale_bus_feed_is_wrong_at_any_hour(self):
         for now in (self.DAY, self.NOON):
-            w, k = self.calgary_run(calgary(age=900), now)
+            w, k = self.cities_run(calgary(age=900), now)
             self.assertIn("stale", w[0])
             self.assertEqual(k, ["upstream data.calgary.ca buses"])
-        self.assertIn("missing", self.calgary_run(calgary(age=None))[0][0])
+        self.assertIn("missing", self.cities_run(calgary(age=None))[0][0])
 
     def test_stale_trip_updates_are_wrong_by_day_but_an_empty_night_file_is_not(self):
         for la in (None, 900):
-            w, k = self.calgary_run(calgary(live_age=la), self.DAY)
+            w, k = self.cities_run(calgary(live_age=la), self.DAY)
             self.assertIn("live times are stale", w[0])
             self.assertEqual(k, ["upstream data.calgary.ca times"])
-            self.assertEqual(self.calgary_run(calgary(live_age=la), self.NOON), ([], []))
+            self.assertEqual(self.cities_run(calgary(live_age=la), self.NOON), ([], []))
 
     def test_a_dead_calgary_at_night_still_shows_through_the_bus_feed(self):
-        w, k = self.calgary_run(calgary(age=None, live_age=None), self.NOON)
+        w, k = self.cities_run(calgary(age=None, live_age=None), self.NOON)
         self.assertEqual(k, ["upstream data.calgary.ca buses"])
 
     def test_calgary_not_listed_is_wrong_and_stops_there(self):
-        w, k = self.calgary_run(calgary(cities=("yeg",)))
+        w, k = self.cities_run(calgary(cities=("yeg", "yyj")))
         self.assertIn("isn't listed", w[0])
         self.assertEqual(k, ["wrong calgary cities"])
 
@@ -271,9 +277,9 @@ class CheckLive(unittest.TestCase):
         good, bad = calgary(), calgary(live_age=None)
         mixed = {**good, **{k: [bad[k][0], good[k][0]] for k in good if "cities" not in k}}
         with mock.patch.object(check_live.time, "sleep") as sleep:
-            self.assertEqual(self.calgary_run(mixed), ([], []))
-        sleep.assert_called_once_with(check_live.CGY_RETRY)
-        self.assertGreater(check_live.CGY_RETRY, 30)
+            self.assertEqual(self.cities_run(mixed), ([], []))
+        sleep.assert_called_once_with(check_live.CITY_RETRY)
+        self.assertGreater(check_live.CITY_RETRY, 30)
 
     def test_a_fault_that_mends_by_the_third_look_passes(self):
         # 1829 (hermes 2026-12-05/06): Calgary's file is published cut short on about 1 poll in 5 (24 failed polls in 18 h), a
@@ -281,12 +287,12 @@ class CheckLive(unittest.TestCase):
         good, bad = calgary(), calgary(live_age=None)
         mixed = {**good, **{k: [bad[k][0], bad[k][0], good[k][0]] for k in good if "cities" not in k}}
         with mock.patch.object(check_live.time, "sleep") as sleep:
-            self.assertEqual(self.calgary_run(mixed), ([], []))
+            self.assertEqual(self.cities_run(mixed), ([], []))
         self.assertEqual(sleep.call_count, 2)
 
     def test_a_healthy_calgary_is_looked_at_once_with_no_wait(self):
         with mock.patch.object(check_live.time, "sleep") as sleep:
-            self.calgary_run(calgary())
+            self.cities_run(calgary())
         sleep.assert_not_called()
 
     def test_a_dead_calgary_pages_through_main_after_30_min(self):
@@ -308,13 +314,53 @@ class CheckLive(unittest.TestCase):
         self.assertEqual(code, 4)  # a new blip waits again
         self.assertIn("UPSTREAM data.calgary.ca failing 0 min: pages at 30 min", out)
 
-    def test_main_calls_only_our_site_for_calgary(self):  # never data.calgary.ca: its host caps live in the server
+    def test_a_stale_bc_feed_is_reported_after_three_looks_not_one(self):
+        good, stale = bc(), bc(age=900, live_age=None)
+        for bad_looks, want in ((1, []), (2, []), (3, ["upstream bct.tmix.se buses", "upstream bct.tmix.se times"])):
+            looks = {k: (stale[k][:bad_looks] + good[k])[:3] for k in good}
+            with mock.patch.object(check_live.time, "sleep") as sleep:
+                w, k = self.cities_run(yyj=looks)
+            self.assertEqual(k, want, bad_looks)
+            self.assertEqual(sleep.call_count, min(bad_looks, 2))
+        self.assertIn("WRONG BC bus feed is stale", w[0])
+        self.assertIn("WRONG BC live times are stale at yyj:100032", w[1])
+
+    def test_an_empty_bc_feed_is_wrong_by_day_but_not_at_night(self):
+        empty_feed = lambda: bc(buses=0, live_age=None)
+        self.assertEqual(self.cities_run(now=self.DAY, yyj=empty_feed())[1],
+                         ["upstream bct.tmix.se buses", "upstream bct.tmix.se times"])
+        self.assertEqual(self.cities_run(now=self.NOON, yyj=empty_feed()), ([], []))
+
+    def test_bcs_day_window_is_pacific_utc_minus_7(self):  # 12:30 UTC is 06:30 in Calgary, 05:30 in Victoria
+        half_past_noon = self.NOON + 4 * 3600 + 1800
+        self.assertEqual(self.cities_run(now=half_past_noon, yyj=bc(buses=0)), ([], []))
+        self.assertEqual(self.cities_run(now=half_past_noon + 3600, yyj=bc(buses=0))[1], ["upstream bct.tmix.se buses"])
+
+    def test_bc_and_calgary_down_together_share_the_waits(self):  # the laptop timer stops the check at 180 s
+        with mock.patch.object(check_live.time, "sleep") as sleep:
+            w, k = self.cities_run(calgary(age=900), yyj=bc(age=900))
+        self.assertEqual(k, ["upstream data.calgary.ca buses", "upstream bct.tmix.se buses"])
+        self.assertEqual(sleep.call_count, 2)
+
+    def test_a_dead_bc_feed_pages_through_main_after_30_min(self):
+        for t, want in ((self.DAY, 4), (self.DAY + 900, 4), (self.DAY + 1800, 3)):
+            code, out = self.at(t, self.answers(site(45), yyj=bc(age=9000, live_age=None)), "--page")
+            self.assertEqual(code, want, t - self.DAY)
+            self.assertIn("WRONG BC bus feed is stale", out)
+
+    def test_our_site_failing_is_reported_for_each_city(self):
+        cgy = {**calgary(), "https://canadabus.org/api/vehicles?city=cgy": [OSError("reset"), OSError("reset")]}
+        with mock.patch.object(check_live, "HOST", {}):
+            w, k = self.cities_run(cgy, yyj=bc(age=900))
+        self.assertEqual(k, ["unreachable canadabus.org calgary", "unreachable canadabus.org BC"])
+
+    def test_main_calls_only_our_site_for_the_cities(self):  # never the agency: its host caps live in the server
         seen = []
         orig = check_live.urllib.request.Request
         with mock.patch.object(check_live.urllib.request, "Request", lambda u, **kw: seen.append(u) or orig(u, **kw)):
             self.run_check(self.answers(site(45)))
-        self.assertEqual([u for u in seen if "calgary" in u.lower() and "canadabus.org" not in u], [])
-        self.assertEqual(len([u for u in seen if "cgy" in u or "cities" in u]), 3)
+        self.assertEqual([u for u in seen if any(c["host"] in u for c in check_live.CITIES.values())], [])
+        self.assertEqual(len([u for u in seen if "/api/" in u and "stops/1407" not in u]), 5)  # the city list, then 2 per city
 
 
 if __name__ == "__main__":
