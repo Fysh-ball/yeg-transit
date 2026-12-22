@@ -629,7 +629,7 @@ public class BusWidget extends AppWidgetProvider {
         return (int) Math.min(11000, left);
     }
 
-    private static String get(String url, long by) throws Exception {
+    static String get(String url, long by) throws Exception {
         long left = by - SystemClock.elapsedRealtime();
         if (left < 1000) throw new java.net.SocketTimeoutException("no time left in this update"); // and 0 would mean no limit
         HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();

@@ -105,6 +105,7 @@ if (window.YegApp) document.head.append(Object.assign(document.createElement("me
 <div id="offline" role="status" hidden></div>
 <div id="nosave" role="alert" hidden><b>Your stops can't be saved.</b> This browser is blocking site data for this site, so they're gone when you close it. iPhone: Settings &rarr; Apps &rarr; Safari &rarr; turn off <b>Block All Cookies</b>. Android Chrome: tap the icon left of the address &rarr; <b>Cookies and site data</b> &rarr; allow.</div>
 <div id="stale" role="status" hidden><span></span><button type="button" id="stale-reload">Refresh</button></div>
+<div id="leave" role="status" hidden><span></span><button type="button">Cancel</button></div>
 <div id="undo" role="status" hidden><span></span><button type="button">Undo</button></div>
 <div id="moved" role="status" hidden><span>Your stops moved here from yegbus.com. On your home screen? Add this page there too, then remove the old one.</span><button type="button">OK</button></div>
 
@@ -149,6 +150,7 @@ if (window.YegApp) document.head.append(Object.assign(document.createElement("me
       <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
     </button></div>
   <div id="map-box"><p id="map-snow" hidden></p></div>
+  <button class="primary" id="map-leave" type="button" hidden>Tell me when to leave</button>
   <p id="map-note"></p>
   <div id="map-corner" role="separator" aria-label="Map size: drag, or use the arrow keys" tabindex="0"></div>
 </dialog>
