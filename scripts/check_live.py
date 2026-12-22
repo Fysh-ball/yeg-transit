@@ -31,12 +31,16 @@ HELD_AT = os.path.expanduser("~/.local/state/yeg-check-held.json")  # "trip stop
 QUIET = {"wrong": 6 * 3600, "unreachable": 3600, "upstream": 6 * 3600}
 STOPS = 25  # per run: every /api call is a Cloudflare Pages Function request, 100k a day on the free plan
 OFF = 15 * 60  # seconds apart before a time counts as wrong
-CGY_STOP = "cgy:5251"  # City Hall LRT Station (NB Macleod TR @ 7 AV SE), route 10: its live_age is the Calgary trip-update feed's age
-CGY_STALE = 300  # seconds: past this a Calgary feed counts as stale (the server itself drops a fix after 120 s)
-CGY_LOOKS = 3  # looks at a fault before it counts
-CGY_RETRY = 35  # seconds before the second look: past the server's 30 s freshness, so its next poll runs
-CGY_HOST = "data.calgary.ca"  # the server's Calgary feeds: their staleness is theirs, so it waits like any outside host
-CGY_HOURS = (6, 23)  # Alberta time (UTC-6): inside these an empty bus list is a fault; at night Calgary runs almost nothing
+# One canary stop per live feed: its live_age is the trip-update feed's age. host: the agency's own, so its staleness
+# waits like any outside host. utc: hours; Alberta (2026-11-01) and BC keep one offset all year, so no tzdata needed.
+CITIES = {
+    "cgy": {"name": "calgary", "stop": "cgy:5251", "host": "data.calgary.ca", "utc": -6},  # City Hall LRT Station (NB Macleod TR @ 7 AV SE), route 10
+    "yyj": {"name": "BC", "stop": "yyj:100032", "host": "bct.tmix.se", "utc": -7},  # Victoria, Douglas St at Fort St, 23 routes
+}
+CITY_STALE = 300  # seconds: past this a city's feed counts as stale (the server itself drops a fix after 180 s)
+CITY_LOOKS = 3  # looks at a fault before it counts
+CITY_RETRY = 35  # seconds before the next look: past the server's 30 s freshness, so its next poll runs
+CITY_HOURS = (6, 23)  # local time: inside these an empty bus list is a fault; at night almost nothing runs
 HOSTS = os.path.expanduser("~/.local/state/yeg-check-hosts.json")  # {"hosts": HOST, "down": DOWN}
 DOWN_FOR = (30 * 60, 14 * 60)  # seconds failing before a page: an outside host, our own site (its next 15-min run)
 HOST = {}  # host -> {since, fails, until}, failing hosts only: the backoff
@@ -156,10 +160,7 @@ def run(argv):
     except Unreachable as e:  # ETS's own feed: nothing to compare with
         print(f"UNREACHABLE {e} ({time.strftime('%H:%M')})")
         return 3 if due(hold([f"unreachable {e.host}"]), page) else 4
-    try:
-        cw, ck = check_calgary(site)
-    except Unreachable as e:  # a host not answering, not a wrong time: pages once it lasts
-        cw, ck = [f"UNREACHABLE calgary: {e}"], [f"unreachable {e.host} calgary"]
+    cw, ck = check_cities(site)
     wrong += cw
     keys += ck
     print(f"{site}: {checked} live buses at {STOPS} stops, {sum(not w.startswith('HELD') for w in wrong)} wrong ({time.strftime('%H:%M')})")
@@ -174,53 +175,70 @@ def run(argv):
     return 3 if paging else 4 if keys else 0
 
 
-def check_calgary(site, now=None):
-    """Calgary is live, so it gets a canary too (2026-11-10): the city is listed, its bus feed is fresh and not empty in
-    service hours, and its trip-update feed is fresh at one stop. Only asks our own site (3 calls per run), never
-    data.calgary.ca: the server's Calgary hosts keep their own 25 s gap, daily cap, backoff and Retry-After, so a
+def check_cities(site, now=None):
+    """Calgary (2026-11-10) and BC (2026-12-21) are live, so each gets a canary: the city is listed, its bus feed is fresh
+    and not empty in service hours, and its trip-update feed is fresh at one stop. Only asks our own site (5 calls per
+    healthy run), never the agency: the server's hosts keep their own gap, daily cap, backoff and Retry-After, so a
     Calgary 429 shows up here as a stale feed, loudly, not as more calls. Returns (lines, page keys)."""
-    wrong, keys = [], []
+    wrong, keys, found = [], [], {}
 
-    def bad(what, line):
-        wrong.append(f"WRONG calgary {line}")
-        keys.append(f"wrong calgary {what}")
-
-    if "cgy" not in json.loads(get(f"{site}/api/cities")).get("cities", []):
-        bad("cities", "isn't listed by /api/cities, so riders can't pick it")
-        return wrong, keys
-    # Alberta is on permanent UTC-6 since 2026-11-01; a fixed offset, so no tzdata needed.
-    hour = int(time.strftime("%H", time.gmtime((now or time.time()) - 6 * 3600)))
-
-    def read():
-        v = json.loads(get(f"{site}/api/vehicles?city=cgy"))
-        d = json.loads(get(f"{site}/api/stops/{CGY_STOP}/departures?n=8"))
-        age, la, found = v.get("age"), d.get("live_age"), []
-        if CGY_HOURS[0] <= hour < CGY_HOURS[1] and not v.get("buses"):
-            found.append(("buses", "bus feed is empty during the day: no buses on the map"))
-        elif age is None or age > CGY_STALE:
-            found.append(("buses", f"bus feed is stale: its newest data is {'missing' if age is None else f'{age} s old'}"))
+    def read(code):
+        c = CITIES[code]
+        hour = time.gmtime((now or time.time()) + c["utc"] * 3600).tm_hour
+        day = CITY_HOURS[0] <= hour < CITY_HOURS[1]
+        v = json.loads(get(f"{site}/api/vehicles?city={code}"))
+        d = json.loads(get(f"{site}/api/stops/{c['stop']}/departures?n=8"))
+        age, la, faults = v.get("age"), d.get("live_age"), []
+        if day and not v.get("buses"):
+            faults.append(("buses", "bus feed is empty during the day: no buses on the map"))
+        elif age is None or age > CITY_STALE:
+            faults.append(("buses", f"bus feed is stale: its newest data is {'missing' if age is None else f'{age} s old'}"))
         # Service hours only: after the last trip Calgary's trip-update file is fresh but holds no trips, and the
         # server reports an empty file as live_age None, the same as a dead one (01:45 MST, 2026-11-11, paged his phone).
-        # A dead Calgary host at night still shows here through the bus feed, which is checked at every hour.
-        if CGY_HOURS[0] <= hour < CGY_HOURS[1] and (la is None or la > CGY_STALE):
-            found.append(("times", f"live times are stale at {CGY_STOP}: trip-update feed {'missing' if la is None else f'{la} s old'}"))
-        return found
+        # A dead host at night still shows here through the bus feed, which is checked at every hour.
+        if day and (la is None or la > CITY_STALE):
+            faults.append(("times", f"live times are stale at {c['stop']}: trip-update feed {'missing' if la is None else f'{la} s old'}"))
+        return faults
+
+    def down(code, e):  # a host not answering, not a wrong time: pages once it lasts
+        wrong.append(f"UNREACHABLE {CITIES[code]['name']}: {e}")
+        keys.append(f"unreachable {e.host} {CITIES[code]['name']}")
+
+    try:
+        listed = json.loads(get(f"{site}/api/cities")).get("cities", [])
+    except Unreachable as e:
+        for code in CITIES:
+            down(code, e)
+        return wrong, keys
+    for code, c in CITIES.items():
+        if code not in listed:
+            wrong.append(f"WRONG {c['name']} isn't listed by /api/cities, so riders can't pick it")
+            keys.append(f"wrong {c['name']} cities")
 
     # Calgary's file comes back cut short now and then (3 of 3 polls on 2026-11-10 23:10 UTC, then fine), and after a
     # restart or a quiet spell our copy is empty until a poll lands: so a fault must hold for a second look, once the
     # server's 30 s freshness window has passed and its next poll could have mended it.
     # Three looks, not two (1829, 2026-12-06): about 1 Calgary poll in 5 comes back cut short, so two looks both failed on ~5% of quiet-hour runs.
-    found = read()
-    for _ in range(CGY_LOOKS - 1):
-        if not found:
+    # Cities share the waits: the laptop's timer stops the whole check at 180 s.
+    todo = [code for code in CITIES if code in listed]
+    for n in range(CITY_LOOKS):
+        if n:
+            time.sleep(CITY_RETRY)
+        for code in todo:
+            try:
+                found[code] = read(code)
+            except Unreachable as e:
+                found[code] = []
+                down(code, e)
+        todo = [code for code in todo if found[code]]
+        if not todo:
             break
-        time.sleep(CGY_RETRY)
-        found = read()
-    # A stale or empty Calgary feed is Calgary's own host (6 of 27 pages in the week to 2026-11-12, each gone within the
+    # A stale or empty feed is the agency's own host (6 of 27 pages in the week to 2026-11-12, each gone within the
     # hour): it pages through main only once it has held for 30 min, as ETS's feed does.
-    for what, line in found:
-        wrong.append(f"WRONG calgary {line}")
-        keys.append(f"upstream {CGY_HOST} {what}")
+    for code, faults in found.items():
+        for what, line in faults:
+            wrong.append(f"WRONG {CITIES[code]['name']} {line}")
+            keys.append(f"upstream {CITIES[code]['host']} {what}")
     return wrong, keys
 
 
