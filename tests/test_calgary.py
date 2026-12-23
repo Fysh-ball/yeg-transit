@@ -1,6 +1,6 @@
 """Calgary's schedule (weekly ranges in calendar.txt plus calendar_dates exceptions, as in its real GTFS 2026-11-10) and its
 own stop ids and routes. A tiny feed stands in for the 10 MB one."""
-import io, json, os, sqlite3, tempfile, time, unittest, zipfile
+import io, json, os, sqlite3, tempfile, threading, time, unittest, zipfile
 from datetime import datetime
 from unittest import mock
 
@@ -97,9 +97,16 @@ class CalgaryLive(unittest.TestCase):
         for patch in (mock.patch.object(app, "CGYLIVE", self.live), mock.patch.object(app, "CALGARY_RT", self.host),
                       mock.patch.object(app.time, "time", lambda: self.now)):
             patch.start(); self.addCleanup(patch.stop)
+        self.running = set(threading.enumerate())
 
     def ask(self):
         return app.cgy_route(self.db, ["stops", "cgy:6451", "departures"], {})[0]
+
+    def finish_poll(self):
+        """With a copy held, the poll runs on its own thread behind the answer; wait for it to end."""
+        for t in set(threading.enumerate()) - self.running:
+            t.join(5)
+            self.assertFalse(t.is_alive(), "the poll did not end within 5 s")
 
     def test_a_prediction_replaces_the_timetable_and_is_live(self):
         sched = self.now + 300
@@ -166,7 +173,6 @@ class CalgaryLive(unittest.TestCase):
 
     def test_a_rider_never_waits_for_a_slow_poll_when_a_copy_is_held(self):
         # 2026-11-12: Calgary's feed took 5 to 11 s, the edge waits 4 s (Pi) then 6 s, so riders got 503
-        import threading
         sched = self.now + 300
         self.live.trips, self.live.ts, self.live.fetched = {"t1": {"6451": sched + 40}}, self.now - 40, self.now - 40
         gate = threading.Event()
@@ -201,7 +207,7 @@ class CalgaryLive(unittest.TestCase):
             for _ in range(5):
                 self.ask()
             self.assertEqual(len(asked), 1)
-            self.now += 31; self.ask()
+            self.now += 31; self.ask(); self.finish_poll()
         self.assertEqual(len(asked), 2)
 
     def test_a_429_backs_off_and_the_old_copy_ages_out_to_scheduled(self):
@@ -233,9 +239,11 @@ class CalgaryLive(unittest.TestCase):
             return io.BytesIO(feed("t1", "6451", self.now + 400, self.now)[:-5])  # cut short: does not parse
         with mock.patch.object(app, "fetch", fetch):
             self.ask()
-            self.now += 31; d = self.ask()  # failed poll; the copy is 121 s old by the feed's own time
+            self.now += 31; self.ask(); self.finish_poll()  # the poll this ask starts fails
+            d = self.ask()
         self.assertEqual(len(asked), 2)
         self.assertTrue(d["departures"][0]["live"])
+        self.assertEqual(d["live_age"], 121)  # still the first copy, by the feed's own time
 
 
 def loop_feed(ts, *passes):
