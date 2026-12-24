@@ -1,6 +1,6 @@
 """Phone-size walk on the LIVE page: a saved York stop whose timetable has ended says so, and promises no times.
 The departures answer is forced (what the server sends after the last service day), so it runs on any date.
-Run on the test PC, never the laptop: rig run canada-bus walk -- ssh -n user@test-pc 'cd ~/yeg-walk && venv/bin/python tests/walk_ended.py'"""
+Run on the test PC, never the laptop: venv/bin/python tests/walk_ended.py"""
 import json, os, sys, time
 from playwright.sync_api import sync_playwright
 
