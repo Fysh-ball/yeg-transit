@@ -1,5 +1,5 @@
 """Phone-size walk on the LIVE site: a first-time rider standing in a city adds the closest stop and sees its times.
-Run on Opportunity, never the laptop: rig run canada-bus walk -- ssh -n user@100.64.0.9 'cd ~/yeg-walk && venv/bin/python tests/walk_city.py ywg 49.8955 -97.1385'
+Run on the test PC, never the laptop: venv/bin/python tests/walk_city.py ywg 49.8955 -97.1385
 Exit 1 unless the stop list and the saved card belong to that city, the card has a departure, and its credit is under Data sources."""
 import os, sys
 from playwright.sync_api import sync_playwright

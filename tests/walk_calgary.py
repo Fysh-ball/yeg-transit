@@ -1,5 +1,5 @@
 """Phone-size walk on the LIVE site: a Calgary rider with City Hall saved sees the next route 10 soon, not tomorrow.
-Run on Opportunity, never the laptop: rig run canada-bus walk -- ssh -n user@100.64.0.9 'cd ~/yeg-walk && venv/bin/python tests/walk_calgary.py <label>'
+Run on the test PC, never the laptop: venv/bin/python tests/walk_calgary.py <label>
 Exit 1 if a live bus due within 3 h by the timetable is shown more than 3 h away (or if the check has nothing to judge)."""
 import json, os, sys
 from playwright.sync_api import sync_playwright

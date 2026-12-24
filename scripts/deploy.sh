@@ -3,10 +3,10 @@
 # Run from the repo root. The sw.js version (yeg-vNN) must already be bumped and committed.
 set -e
 # Where it goes: DEPLOY_HOST (user@host, ssh) and DEPLOY_DIR (the compose stack there), from scripts/deploy.conf if present (gitignored).
-# Our own two copies deploy with scripts/deploy-artemis.sh; this script is for any other server (DEPLOY_CONF=...).
+# canadabus.org's own two servers deploy with a variant of this script that is kept outside this repo.
 C=${DEPLOY_CONF:-scripts/deploy.conf}
 [ -f "$C" ] && . "./$C"
-H=${DEPLOY_HOST:?no target: the bus site deploys with scripts/deploy-artemis.sh; this script is for another server (DEPLOY_CONF=...)}
+H=${DEPLOY_HOST:?set DEPLOY_HOST=user@host in scripts/deploy.conf}
 D=${DEPLOY_DIR:?set DEPLOY_DIR=/path/to/stack in scripts/deploy.conf}
 # SITE is what the check reads: canadabus.org (and yegbus.com) is Cloudflare Pages (built from GitHub on push), so it would not show this deploy.
 SITE=${SITE:-https://bus.fysh.site}
@@ -26,7 +26,7 @@ rsync -a server/ "$H:$D/server/"
 # chmod: the pool's inherited ACL makes new files owner-only, and the container runs as nobody
 echo "$SHA" | ssh "$H" "cat > $D/server/VERSION && chmod 644 $D/server/VERSION"
 rsync -a web/ "$H:$D/web/"
-rsync -a --chmod=Da+rx,Fa+r scripts/check_live.py scripts/pi "$H:$D/scripts/"  # the check timer (scripts/pi)
+rsync -a --chmod=Da+rx,Fa+r scripts/check_live.py "$H:$D/scripts/"
 rsync -a --exclude __pycache__ tests/ "$H:/tmp/yeg-tests/"
 # Build and test as :candidate; only an image that passed becomes :latest, and the running one :prev, so a bad release
 # rolls back in one command (no auto-rollback) and a failed one never becomes :latest or later :prev.

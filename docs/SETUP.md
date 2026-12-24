@@ -11,15 +11,15 @@ GitHub: main ──(push main:release)──> release ──> Cloudflare Pages �
                                                      │  web/ is the site
                                                      │  functions/api/ passes /api/* on
                                                      ▼
-                       bus-pi.fysh.site (the Pi, main copy)  ──fails──>  bus.fysh.site (TrueNAS, fallback)
+                       bus-pi.fysh.site (main copy)  ──fails──>  bus.fysh.site (fallback)
                        each one: Cloudflare Tunnel ──> 127.0.0.1:8792 ──> docker compose (this repo's Dockerfile)
 ```
 
 - **`main`** is where work lands. CI (`.github/workflows/test.yml`) runs the tests on every push.
 - **`release`** is what the public site serves. Cloudflare Pages rebuilds yegbus.com whenever
   it moves, so pushing `main` alone changes nothing people see.
-- **The API servers** are the same Docker image in two containers on one Proxmox host (CT 200 `bus.fysh.site`,
-  CT 231 `bus-pi.fysh.site`, which keeps its old name). `scripts/deploy-artemis.sh` ships to one per run;
+- **The API servers** are the same Docker image in two containers. `scripts/deploy.sh` ships to one per run
+  (canadabus.org's own two servers use a variant of it that is kept outside this repo);
   `functions/api/[[path]].js` tries `bus-pi` first and `bus` second, so either
   can go down without breaking the site. If both are down, phones still show their saved timetables.
 
@@ -72,8 +72,8 @@ Run the tests:
    and commit.
 
    ```sh
-   scripts/deploy-artemis.sh        # CT 200, bus.fysh.site
-   scripts/deploy-artemis.sh 231    # bus-pi.fysh.site
+   DEPLOY_CONF=scripts/deploy-fallback.conf scripts/deploy.sh
+   DEPLOY_CONF=scripts/deploy-main.conf scripts/deploy.sh
    ```
 
 3. Publish the site: `git push origin main:release`. The Cloudflare Pages build can take several minutes.
@@ -83,14 +83,11 @@ Run the tests:
    yegbus.com with ETS's own feed and must end `0 wrong`. It also runs every 15 minutes from a
    systemd user timer (`yeg-check.timer`, as `check_live.py --page`) and pops up a desktop
    notification: "YEG BUS TIMES WRONG" once per stop and route per 6 h, "yegbus.com unreachable"
-   when the site or ETS didn't answer twice. CT 231 runs the same check so it doesn't need the laptop on:
-   `scripts/pi/` (`deploy-artemis.sh 231` installs it; enable once with
-   `systemctl enable --now yeg-check.timer yeg-check-deadman.timer`). It sends
-   wrong times to Lumi's app (the alert spool, via `scripts/pi/spool-notify`), and its dead-man sends one if no check has landed in 30 min. TrueNAS sends the
-   same if that container is down: `scripts/pi/nas-watch.sh`, from TrueNAS cron job 57 (as Apollo, every 15 min).
+   when the site or ETS didn't answer twice. Run it from a timer on a server too,
+   so the check does not depend on one computer being on.
 
-Rolling back: in the container, tag `yeg-transit:prev` as `yeg-transit:latest` and run `docker compose up -d yeg-transit`
-(`deploy.sh`, for other servers, prints that line itself). For the site, push the previous commit to `release`:
+Rolling back: on the server, tag `yeg-transit:prev` as `yeg-transit:latest` and run `docker compose up -d yeg-transit`
+(`deploy.sh` prints that line itself). For the site, push the previous commit to `release`:
 `git push -f origin <old-sha>:release`.
 
 ## 5. Set things up from scratch
@@ -153,7 +150,7 @@ The app is a WebView around yegbus.com plus a home-screen widget, built with the
 
 4. Publish. `scripts/publish-app.sh` copies the signed APK to `web/app/canada-bus.apk` and writes `web/app/latest.json`
    (`versionCode`, `versionName`, `apk`, `sha256`). Commit both and push: canadabus.org/app/ is Cloudflare Pages from
-   GitHub, and `scripts/deploy-artemis.sh` ships the same files to bus.fysh.site. Installed apps check `latest.json`
+   GitHub, and `scripts/deploy.sh` ships the same files to bus.fysh.site. Installed apps check `latest.json`
    when opened (once a day) and offer the update through Android's installer. Commit the APK with its manifest, never apart.
 
 ## 7. Refresh place search

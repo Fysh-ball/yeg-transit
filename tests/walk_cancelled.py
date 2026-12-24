@@ -1,5 +1,5 @@
 """Phone-size walk of cancelled trips, and buses a notice closes the stop to, on a stop's card: crossed out, "cancelled" or "stop closed", never leading, never using up the card's count, not on the wall board.
-Run on Opportunity, never the laptop: venv/bin/python tests/walk_cancelled.py            the repo's web/ with made-up departures
+Run on the test PC, never the laptop: venv/bin/python tests/walk_cancelled.py            the repo's web/ with made-up departures
 SITE=https://canadabus.org venv/bin/python tests/walk_cancelled.py bcv:100655          a live stop, against what its API sends
 Shots land in shots/cancelled-*.png; exit 1 if a check fails."""
 import functools, http.server, json, os, sys, threading, time

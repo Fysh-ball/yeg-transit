@@ -1,7 +1,7 @@
 """Phone-size walk for keyboard and weak-signal riders: Tab reaches every control on a card, focus survives the 30 s refresh,
 text has 4.5 to 1 contrast in both looks and themes, buttons are 44 px tall, and a slow site opens from the saved copy.
 The night wall board is left out: it is dim on purpose.
-Run on Opportunity, never the laptop: venv/bin/python tests/walk_access.py      the repo's web/ with made-up departures
+Run on the test PC, never the laptop: venv/bin/python tests/walk_access.py      the repo's web/ with made-up departures
 SITE=https://canadabus.org venv/bin/python tests/walk_access.py                 the live page, same made-up departures
 Every colour pair lands in shots/contrast.tsv; exit 1 if a check fails."""
 import functools, http.server, json, os, sys, threading, time

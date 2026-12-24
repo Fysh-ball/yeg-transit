@@ -1,5 +1,5 @@
 """Phone-size walk on the LIVE page: one stop named in today's BC and Calgary notice feeds shows the agency's own words, beside the feed's text.
-Run on Opportunity, never the laptop: venv/bin/python tests/walk_notices.py <city:stop> ...
+Run on the test PC, never the laptop: venv/bin/python tests/walk_notices.py <city:stop> ...
 SITE=http://... walks another copy, under the public address (bus.fysh.site sends browsers there). Shots land in shots/notice-<city>-<stop>.png; exit 1 if a card misses the notice the API sent."""
 import json, os, sys
 from playwright.sync_api import sync_playwright

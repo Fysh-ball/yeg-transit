@@ -1,5 +1,5 @@
 """Phone-size walk of the card's wording: later buses count to the bus, a walk time keeps "scheduled", a departed bus is gone.
-Run on Opportunity, never the laptop: venv/bin/python tests/walk_card.py        the repo's web/ with made-up departures
+Run on the test PC, never the laptop: venv/bin/python tests/walk_card.py        the repo's web/ with made-up departures
 venv/bin/python tests/walk_card.py --live <stop id> <version>                  canadabus.org, a 5 min walk
 Shots land in shots/card-*.png; exit 1 if a check fails."""
 import functools, http.server, json, os, re, sys, threading, time

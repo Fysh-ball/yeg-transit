@@ -1,5 +1,5 @@
 """Phone-size walk of "I change buses": the card asks for the saved destination and names the bus it timed; the setting is only offered in Edmonton.
-Run on Opportunity, never the laptop: venv/bin/python tests/walk_transfer.py            the repo's web/ with made-up departures
+Run on the test PC, never the laptop: venv/bin/python tests/walk_transfer.py            the repo's web/ with made-up departures
 SITE=https://canadabus.org venv/bin/python tests/walk_transfer.py --live                a 1B from Capilano to the 9 Southgate at stop 1064
 Shots land in shots/transfer-*.png; exit 1 if a check fails."""
 import functools, http.server, json, os, sys, threading, time

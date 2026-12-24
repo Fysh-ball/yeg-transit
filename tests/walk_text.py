@@ -1,5 +1,5 @@
 """Phone-size walk: no wall of text on the main screens, licences one tap away (owner 2026-12-01).
-Run on Opportunity, never the laptop: rig run canada-bus walk -- ssh -n user@100.64.0.9 'cd ~/yeg-walk && venv/bin/python tests/walk_text.py <label>'
+Run on the test PC, never the laptop: venv/bin/python tests/walk_text.py <label>
 Serves web/ itself and stubs /api, so it needs no server. Shots land in shots/<label>-*.png; exit 1 if a check fails."""
 import http.server, json, os, sys, threading, functools
 from playwright.sync_api import sync_playwright

@@ -1,5 +1,5 @@
 """Phone-size walk on the LIVE site: every coffee link (home footer, Settings, About) go to the studio's Ko-fi page.
-Run on Opportunity, never the laptop: rig run canada-bus walk -- ssh -n user@100.64.0.9 'cd ~/yeg-walk && venv/bin/python tests/walk_coffee.py'"""
+Run on the test PC, never the laptop: venv/bin/python tests/walk_coffee.py"""
 import os, sys
 from playwright.sync_api import sync_playwright
 
