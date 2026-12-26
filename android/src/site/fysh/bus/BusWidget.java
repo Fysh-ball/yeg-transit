@@ -374,9 +374,9 @@ public class BusWidget extends AppWidgetProvider {
         if (m <= 0) return "Due";
         if (m >= 60) {
             String t = DateFormat.getTimeFormat(c).format(new java.util.Date((System.currentTimeMillis() / 1000 + leave) * 1000));
-            return walking ? "Leave at " + t : t;
+            return walking ? "Go at " + t : t;
         }
-        String pre = walking ? "Leave in " : "";
+        String pre = walking ? "Go in " : "";
         android.text.SpannableString s = new android.text.SpannableString(pre + m + " min");
         if (big) { // rows: one size
             s.setSpan(new android.text.style.RelativeSizeSpan(.5f), s.length() - 4, s.length(), 0);
