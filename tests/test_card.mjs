@@ -52,13 +52,14 @@ test("later buses count to the bus, like the main number, with or without a walk
 });
 
 test("a walk time keeps the word scheduled", () => {
-  assert.match(card({ walk: 5 }, [bus(11 * 60, { live: false })]), /Leave in 6 min scheduled/);
-  assert.match(card({ walk: 5 }, [bus(5 * 60 + 10, { live: false })]), /Leave now scheduled/);
-  assert.match(card({ walk: 5, list: "time" }, [bus(11 * 60, { live: false })]), /Leave in 6 min scheduled/);
+  assert.match(card({ walk: 5 }, [bus(11 * 60, { live: false })]), /Go in 6 min scheduled/);
+  assert.match(card({ walk: 5 }, [bus(5 * 60 + 10, { live: false })]), /Go now scheduled/);
+  assert.match(card({ walk: 5, list: "time" }, [bus(11 * 60, { live: false })]), /Go in 6 min scheduled/);
+  assert.match(card({ walk: 5 }, [bus(70 * 60, { live: false })]), /Go at \d+:\d\d.* scheduled/);
 });
 
 test("a live bus is never called scheduled", () => {
-  assert.match(card({ walk: 5 }, [bus(11 * 60)]), /Leave in 6 min/);
+  assert.match(card({ walk: 5 }, [bus(11 * 60)]), /Go in 6 min/);
   assert.doesNotMatch(card({ walk: 5 }, [bus(11 * 60)]), /scheduled/i);
 });
 

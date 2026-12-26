@@ -119,8 +119,8 @@ function row(d, now, walk = 0, stopId = "") {
   const atNow = d.at && d.time - now < 60;
   const early = d.at && !atNow; // here already, waiting to leave: the number is when it pulls out, so say that
   const out = d.time - walk * 60; // when to leave home; buses you can't reach anymore are already off the list
-  const leave = walk && !atNow && (out - now < 30 ? `<small class="lbl here go">Leave now</small>`
-    : `<small class="lbl here">Leave ${out - now >= 3570 ? `at ${clock(out)}` : `in ${Math.round((out - now) / 60)} min`}</small>`);
+  const leave = walk && !atNow && (out - now < 30 ? `<small class="lbl here go">Go now</small>`
+    : `<small class="lbl here">Go ${out - now >= 3570 ? `at ${clock(out)}` : `in ${Math.round((out - now) / 60)} min`}</small>`);
   const guess = d.live ? "" : `<small>scheduled</small>`; // said with a walk time too: a timetable time must not pass for a live bus
   const tag = leave ? leave + guess : early ? `<small class="lbl here">Bus is here</small>` : guess || `<small class="live">live</small>`;
   // Every countdown says what it counts to; "at" when an hour or more out, where mins() shows a clock time.

@@ -19,9 +19,9 @@ def bus(seconds, live=False, route="001B", headsign="1B Downtown"):
 TWO = [bus(660), bus(1560), bus(2460), bus(720, True, "009", "9 Southgate"), bus(1620, True, "009", "9 Southgate")]
 # name: (saved settings, departures, what the card must say, what it must not)
 CASES = {
-    "walk": ({"walk": 5}, TWO, ["Leave in 6 min scheduled", "then 26, 41 min", "then 27 min"], []),
-    "walk-by-time": ({"walk": 5, "list": "time"}, TWO, ["Leave in 6 min scheduled"], []),
-    "walk-now": ({"walk": 11}, TWO, ["Leave now scheduled"], []),
+    "walk": ({"walk": 5}, TWO, ["Go in 6 min scheduled", "then 26, 41 min", "then 27 min"], []),
+    "walk-by-time": ({"walk": 5, "list": "time"}, TWO, ["Go in 6 min scheduled"], []),
+    "walk-now": ({"walk": 11}, TWO, ["Go now scheduled"], []),
     "departed": ({}, [bus(-120), bus(660)], ["no more soon"], ["Due"]),
 }
 
@@ -65,7 +65,7 @@ with sync_playwright() as p:
             ctx.close()
 
     if "--live" in sys.argv:
-        walk("live", {"id": sys.argv[2], "code": sys.argv[2], "name": f"Stop {sys.argv[2]}", "walk": 5}, None, ["Leave (now|in|at)"], [])
+        walk("live", {"id": sys.argv[2], "code": sys.argv[2], "name": f"Stop {sys.argv[2]}", "walk": 5}, None, ["Go (now|in|at)"], [])
     else:
         srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(http.server.SimpleHTTPRequestHandler, directory=WEB))
         threading.Thread(target=srv.serve_forever, daemon=True).start()
