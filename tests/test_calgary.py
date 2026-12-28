@@ -85,9 +85,21 @@ def feed(trip, stop, when, ts, skip=False, seq=None, cancelled=False):
     return f.SerializeToString()
 
 
-class CalgaryLive(unittest.TestCase):
+class PollTest(unittest.TestCase):
+    def setUp(self):
+        self.running = set(threading.enumerate())
+
+    def finish_poll(self):
+        """With a copy held, the poll runs on its own thread behind the answer; wait for it to end."""
+        for t in set(threading.enumerate()) - self.running:
+            t.join(5)
+            self.assertFalse(t.is_alive(), "the poll did not end within 5 s")
+
+
+class CalgaryLive(PollTest):
     """Realtime: one shared poll, asked only on demand, cached 30 s, backed off on errors, never shown stale."""
     def setUp(self):
+        super().setUp()
         tmp = tempfile.TemporaryDirectory(); self.addCleanup(tmp.cleanup)
         zp, self.db_path = os.path.join(tmp.name, "z.zip"), os.path.join(tmp.name, "c.db")
         build(zp); app.import_gtfs(zp, self.db_path)
@@ -97,16 +109,9 @@ class CalgaryLive(unittest.TestCase):
         for patch in (mock.patch.object(app, "CGYLIVE", self.live), mock.patch.object(app, "CALGARY_RT", self.host),
                       mock.patch.object(app.time, "time", lambda: self.now)):
             patch.start(); self.addCleanup(patch.stop)
-        self.running = set(threading.enumerate())
 
     def ask(self):
         return app.cgy_route(self.db, ["stops", "cgy:6451", "departures"], {})[0]
-
-    def finish_poll(self):
-        """With a copy held, the poll runs on its own thread behind the answer; wait for it to end."""
-        for t in set(threading.enumerate()) - self.running:
-            t.join(5)
-            self.assertFalse(t.is_alive(), "the poll did not end within 5 s")
 
     def test_a_prediction_replaces_the_timetable_and_is_live(self):
         sched = self.now + 300
@@ -220,10 +225,10 @@ class CalgaryLive(unittest.TestCase):
             raise http_error(429, 600)
         with mock.patch.object(app, "fetch", fetch):
             self.ask()
-            self.now += 31; d = self.ask()  # the 429: the 31 s old copy is still shown as live
+            self.now += 31; d = self.ask(); self.finish_poll()  # the 429: the 31 s old copy is still shown as live
             self.assertTrue(d["departures"][0]["live"])
             for _ in range(8):  # riders keep asking for 4 min; Retry-After 600 keeps the host unasked
-                self.now += 31; d = self.ask()
+                self.now += 31; d = self.ask(); self.finish_poll()
         self.assertEqual(len(asked), 2)
         self.assertFalse(d["departures"][0]["live"])  # copy older than 180 s: scheduled again, never a stale "live"
         self.assertIsNone(d["live_age"])
@@ -304,9 +309,10 @@ def vehicles(ts, *rows):
     return f.SerializeToString()
 
 
-class CalgaryMap(unittest.TestCase):
+class CalgaryMap(PollTest):
     """The map: buses from the vehicle feed (route joined from trips), a trip's shape, one bus; one shared poll; 429 backs off."""
     def setUp(self):
+        super().setUp()
         tmp = tempfile.TemporaryDirectory(); self.addCleanup(tmp.cleanup)
         zp, dbp = os.path.join(tmp.name, "z.zip"), os.path.join(tmp.name, "c.db")
         files = dict(FILES, **{"shapes.txt": "shape_id,shape_pt_lat,shape_pt_lon,shape_pt_sequence\nS1,51.06,-114.06,1\nS1,51.04,-114.08,2\n"})
@@ -349,7 +355,7 @@ class CalgaryMap(unittest.TestCase):
                 self.ask("vehicles")
             self.assertEqual(len(asked), 1)  # five riders, one poll
             for _ in range(8):  # 4 min of riders: the 429 and its Retry-After 600 keep the host unasked
-                self.now += 31; d = self.ask("vehicles")
+                self.now += 31; d = self.ask("vehicles"); self.finish_poll()
         self.assertEqual(len(asked), 2)
         self.assertEqual(d["buses"], [])  # the copy aged past 180 s: no bus is drawn from stale positions
 
@@ -419,10 +425,11 @@ class ScheduledCity(unittest.TestCase):
         self.assertNotIn("yxh", app.FEEDS)  # Medicine Hat: on hold until its terms are confirmed
 
 
-class BcTransitLive(unittest.TestCase):
+class BcTransitLive(PollTest):
     """BC Transit: one shared keyless feed for every town (2026-11-15), read only for towns flipped live in feeds.json,
     on demand, one call per 30 s, backed off on errors like Calgary's."""
     def setUp(self):
+        super().setUp()
         tmp = tempfile.TemporaryDirectory(); self.addCleanup(tmp.cleanup)
         zp, dbp = os.path.join(tmp.name, "z.zip"), os.path.join(tmp.name, "v.db")
         build(zp); app.import_gtfs(zp, dbp)
@@ -463,7 +470,7 @@ class BcTransitLive(unittest.TestCase):
         with mock.patch.object(app, "fetch", fetch):
             self.ask()
             for _ in range(8):  # 4 min of riders: the 503 and its Retry-After 600 keep the host unasked
-                self.now += 31; d = self.ask()
+                self.now += 31; d = self.ask(); self.finish_poll()
         self.assertEqual(len(self.asked), 2)
         self.assertFalse(d["departures"][0]["live"])  # older than 180 s: scheduled, never a stale "live"
 
