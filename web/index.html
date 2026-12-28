@@ -3,15 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Canada Bus: live bus times</title>
-<meta name="description" content="Your next bus and train, live. No signal? You still get the timetable.">
+<title>Canada Bus: live bus times for Edmonton (ETS), Calgary, B.C.</title>
+<meta name="description" content="Live bus times for Edmonton (ETS), Calgary, Victoria, Kelowna and more of B.C. Timetables for Toronto, Ottawa, Winnipeg and Halifax. Free, no ads, no account.">
 <meta name="theme-color" content="#eef1f5" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0d1117" media="(prefers-color-scheme: dark)">
 <link rel="canonical" href="https://canadabus.org/">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<meta name="google-adsense-account" content="ca-pub-7605167409778469">
 <script>
 // Moved to canadabus.org (2026-11; before that bus.fysh.site to yegbus.com). Saved stops live per domain, so an old
 // host hands them over in the URL fragment, which browsers never send to a server. yegbus.com stays ours for good
@@ -52,7 +51,7 @@ if (window.YegApp || navigator.standalone || matchMedia("(display-mode: standalo
 if (window.YegApp) de.classList.add("native"); // no ads in the app, so the add button can float
 // The app's bridge (YegApp) is open to every frame in the page, so in the app no frame may load at all.
 if (window.YegApp) document.head.append(Object.assign(document.createElement("meta"), { httpEquiv: "Content-Security-Policy", content: "frame-src 'none'" }));</script>
-<link rel="stylesheet" href="style.css?v=143">
+<link rel="stylesheet" href="style.css?v=144">
 </head>
 <body>
 <header>
@@ -164,6 +163,8 @@ if (window.YegApp) document.head.append(Object.assign(document.createElement("me
       <summary>What it does</summary>
       <ul>
         <li>Minutes to the next bus or train, from live GPS data.</li>
+        <li>Live times: Edmonton (ETS), Calgary, Victoria, Kelowna, Kamloops, Nanaimo and 30 more B.C. areas.</li>
+        <li>Timetables only: Toronto, Ottawa, Winnipeg, Halifax, Hamilton, Saskatoon and more. <a href="about.html#cities">All cities</a></li>
         <li>Save home, work or school once: they open first, no searching.</li>
         <li>Pick your routes and set your walk: it says when to leave.</li>
         <li>Watch a transfer to see if your connection is on track.</li>
@@ -178,6 +179,6 @@ if (window.YegApp) document.head.append(Object.assign(document.createElement("me
   <details class="sources"><summary>Data sources</summary><ul><li>Contains information licensed under the Open Government Licence &ndash; City of Edmonton.</li></ul><p>Not an official ETS app.</p></details>
   <p><a href="guide.html">Help</a> &middot; <a href="privacy.html">Privacy</a> &middot; <a href="https://ko-fi.com/littlelanternlabs" target="_blank" rel="noopener">Buy me a coffee</a></p></div>
 </footer>
-<script src="app.js?v=143"></script>
+<script src="app.js?v=144"></script>
 </body>
 </html>
