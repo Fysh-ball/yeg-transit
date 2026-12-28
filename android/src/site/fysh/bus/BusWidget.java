@@ -48,6 +48,9 @@ public class BusWidget extends AppWidgetProvider {
     static final String PREFS = "yeg", REFRESH = "site.fysh.bus.REFRESH";
     /** All of one update's fetches end by then: Android kills a background broadcast at 60 s, and the next tick with it. */
     private static final long UPDATE_MS = 45000;
+    /** Exact ticks are spread over this long, or every phone would ask the server in the same second. */
+    private static final long SPREAD_MS = 4000;
+    private static final int SPARE = 3; // request codes: 1 the tick, 3 the one behind it
 
     static void refresh(Context c) {
         c.sendBroadcast(new Intent(REFRESH).setClass(c, BusWidget.class));
@@ -65,11 +68,30 @@ public class BusWidget extends AppWidgetProvider {
 
     @Override
     public void onDisabled(Context c) {
-        c.getSystemService(AlarmManager.class).cancel(tick(c)); // last widget removed
+        AlarmManager am = c.getSystemService(AlarmManager.class); // last widget removed
+        am.cancel(tick(c, 1));
+        am.cancel(tick(c, SPARE));
     }
 
-    private static PendingIntent tick(Context c) {
-        return PendingIntent.getBroadcast(c, 1, new Intent(REFRESH).setClass(c, BusWidget.class), PendingIntent.FLAG_IMMUTABLE);
+    /** The next redraw, while the phone is awake: RTC never wakes it, and a tick missed asleep comes when it wakes. On the minute
+     *  if the rider lets the app set exact alarms; else up to 45 s later. Taking that permission back deletes the exact alarm, so
+     *  a plain one stands behind it: without it the widget would freeze looking current. */
+    private static void arm(Context c) {
+        AlarmManager am = c.getSystemService(AlarmManager.class);
+        long now = System.currentTimeMillis();
+        if (LeaveAlarm.canExact(c)) {
+            am.set(AlarmManager.RTC, nextTick(now, 0) + 60000, tick(c, SPARE));
+            am.setExact(AlarmManager.RTC, nextTick(now, (long) (Math.random() * SPREAD_MS)), tick(c, 1));
+        } else am.set(AlarmManager.RTC, nextTick(now, 0), tick(c, 1));
+    }
+
+    /** The start of the next minute, plus this phone's share of the spread. */
+    static long nextTick(long now, long spread) {
+        return (now / 60000 + 1) * 60000 + spread;
+    }
+
+    private static PendingIntent tick(Context c, int request) {
+        return PendingIntent.getBroadcast(c, request, new Intent(REFRESH).setClass(c, BusWidget.class), PendingIntent.FLAG_IMMUTABLE);
     }
 
     @Override
@@ -95,7 +117,7 @@ public class BusWidget extends AppWidgetProvider {
             } finally {
                 try { // re-armed whatever failed above: a missed tick freezes the widget looking current
                     if (AppWidgetManager.getInstance(c).getAppWidgetIds(new ComponentName(c, BusWidget.class)).length > 0)
-                        c.getSystemService(AlarmManager.class).set(AlarmManager.RTC, (System.currentTimeMillis() / 60000 + 1) * 60000, tick(c));
+                        arm(c);
                 } catch (Exception e) {
                     android.util.Log.w("yeg", "widget alarm: " + e);
                 }
@@ -153,7 +175,7 @@ public class BusWidget extends AppWidgetProvider {
         try {
             String shown = "";
             for (JSONObject s : stops) if (shown.isEmpty() && (group.isEmpty() || group.equals(s.optString("group")))) shown = s.optString("id");
-            wx = new JSONObject(get(MainActivity.SITE + weather(shown), by));
+            wx = weatherNow(p, weather(shown), by);
         } catch (Exception e) {
             android.util.Log.w("yeg", "weather: " + e);
         }
@@ -362,6 +384,21 @@ public class BusWidget extends AppWidgetProvider {
     static String ended(String date) {
         return date.isEmpty() ? "" : "Timetable ended " + java.time.LocalDate.parse(date)
             .format(java.time.format.DateTimeFormatter.ofPattern("MMM d", java.util.Locale.US));
+    }
+
+    /** The weather, asked for once in 10 minutes: no edge copy stands before it, so each ask reaches our server. */
+    private static JSONObject weatherNow(SharedPreferences p, String path, long by) throws Exception {
+        long now = System.currentTimeMillis() / 1000;
+        JSONObject kept = new JSONObject(p.getString("wx", "{}"));
+        if (path.equals(kept.optString("path")) && young(kept.optLong("phone"), now, 600)) return kept.getJSONObject("wx");
+        JSONObject wx = new JSONObject(get(MainActivity.SITE + path, by));
+        p.edit().putString("wx", new JSONObject().put("path", path).put("phone", now).put("wx", wx).toString()).apply();
+        return wx;
+    }
+
+    /** Saved at most this long ago; not when the phone's clock was set back since. */
+    static boolean young(long saved, long now, long most) {
+        return now >= saved && now - saved < most;
     }
 
     /** The weather where this stop is: "yyj:100" is Victoria, a bare id Edmonton (cityOf in web/app.js). */

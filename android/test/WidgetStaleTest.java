@@ -36,6 +36,13 @@ public class WidgetStaleTest {
         // Weather is asked for where the stop is, not always Edmonton.
         check("Victoria weather", BusWidget.weather("yyj:100"), "api/weather?city=yyj");
         check("Edmonton weather", BusWidget.weather("1457"), "api/weather");
+        // The next redraw: 9:00:00 PM is a whole minute, so from there and from 9:00:59 it is 9:01:00, plus the spread.
+        check("tick from the minute", "" + BusWidget.nextTick(1796590800000L, 0), "1796590860000");
+        check("tick from 59 s past, 3 s spread", "" + BusWidget.nextTick(1796590859000L, 3000), "1796590863000");
+        // Weather is kept 10 minutes, never when the phone's clock went back.
+        check("weather 9 min old", "" + BusWidget.young(now - 540, now, 600), "true");
+        check("weather 10 min old", "" + BusWidget.young(now - 600, now, 600), "false");
+        check("weather from the future", "" + BusWidget.young(now + 60, now, 600), "false");
         // One read may take 11 s (the edge tries 4 s, then 6 s), but never past the update's own end.
         check("read, plenty of time", "" + BusWidget.readFor(40000), "11000");
         check("read, 3 s left", "" + BusWidget.readFor(3000), "3000");
