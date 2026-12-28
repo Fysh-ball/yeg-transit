@@ -11,11 +11,19 @@ public class WidgetStaleTest {
         if (!ok) { bad++; System.out.println("     wanted: " + want); }
     }
     public static void main(String[] a) {
-        SimpleDateFormat clock = new SimpleDateFormat("h:mm a");
+        SimpleDateFormat clock = new SimpleDateFormat("h:mm a", java.util.Locale.US);
         long now = 1796590800L, h = 3600;
         // Live failed, the saved copy ended 10 h ago: "no buses" would be false.
         check("stale copy", BusWidget.emptyNote("", 1, false, false, true, now - 10 * h, now, clock),
             "Live is down; saved times ended 10 h ago. Open the app.");
+        // Under an hour ago it said "ended 20 min ago", wrong a minute later. now is 9:00 PM UTC, so 20 min before is 8:40 PM.
+        clock.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+        check("copy ended 20 min ago", BusWidget.emptyNote("", 1, false, false, true, now - 1200, now, clock),
+            "Live is down; saved times ended at 8:40 PM. Open the app.");
+        SimpleDateFormat canada = new SimpleDateFormat("h:mm a", java.util.Locale.CANADA);
+        canada.setTimeZone(clock.getTimeZone());
+        check("p.m. ends the sentence once", BusWidget.emptyNote("", 1, false, false, true, now - 1200, now, canada).replace('\u202f', ' '),
+            "Live is down; saved times ended at 8:40 p.m. Open the app.");
         // Saved copy still covers 10 h more: really nothing in the next 3 h, saying so is true.
         check("fresh copy, nothing coming", BusWidget.emptyNote("", 1, false, false, true, now + 10 * h, now, clock), "No buses in the next 3 hours.");
         // Live answered with nothing: unchanged.

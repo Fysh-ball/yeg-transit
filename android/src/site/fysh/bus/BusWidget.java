@@ -40,8 +40,9 @@ import java.util.List;
 /**
  * Home-screen widget: the next buses at the stops in your nearest group, one line per route and direction,
  * same rules as the web page (picked routes, walk time, how many routes).
- * Times read like the wall board ("5 min", "Due", "Go now"), so it refreshes itself once a minute while the
- * screen is on (a non-waking alarm: an asleep phone isn't woken for it).
+ * Every time is a clock time, never a countdown: Android redraws it late, and an old "5 min" or "Go now" would send you to a
+ * bus that is gone, where an old "Leave at 13:35" is plainly past (2026-12-28). A bus you can no longer catch goes at the next
+ * redraw, once a minute while the screen is on (a non-waking alarm: an asleep phone isn't woken for it).
  */
 public class BusWidget extends AppWidgetProvider {
     static final String PREFS = "yeg", REFRESH = "site.fysh.bus.REFRESH";
@@ -117,14 +118,17 @@ public class BusWidget extends AppWidgetProvider {
         for (int id : new int[]{R.id.stop, R.id.clock, R.id.big, R.id.dest, R.id.then}) v.setTextColor(id, fg);
         // When it was drawn, not a live clock: Android can stop our redraws (battery saver), and a ticking clock
         // over frozen minutes passed 5:29 p.m. times off as current at 2:30 a.m. (2026-10-24).
-        v.setTextViewText(R.id.clock, DateFormat.format(DateFormat.is24HourFormat(c) ? "H:mm" : "h:mm", System.currentTimeMillis()));
+        java.text.DateFormat clock = new java.text.SimpleDateFormat(DateFormat.is24HourFormat(c) ? "H:mm" : "h:mm", java.util.Locale.getDefault());
+        v.setTextViewText(R.id.clock, clock.format(new java.util.Date()));
         v.removeAllViews(R.id.rows);
         v.setOnClickPendingIntent(R.id.root, PendingIntent.getActivity(c, 0,
             new Intent(c, MainActivity.class), PendingIntent.FLAG_IMMUTABLE));
         // Small (2x1): badge and time. Medium (4x1): plus where it goes. Tall: stop, clock, wave and rows to fill it,
         // from the top (stretched, the rest used to float in the middle), then your other groups if there's room.
         boolean tall = h >= 100, wide = w >= 200;
-        int room = tall ? h - 140 : 0; // dp under the hero: a row takes 34, 50 with its stop's name, a group heading 26
+        float fs = c.getResources().getConfiguration().fontScale;
+        int room = tall ? h - Math.round(glass ? 32 + 76 * fs : 108 + 16 * fs) : 0; // dp under the hero
+        int noteH = 4 + Math.round(18 * fs), oneLine = 13 + Math.max(26, Math.round(20 * fs)), twoLines = 13 + Math.max(26, Math.round(33 * fs));
         v.setInt(R.id.root, "setGravity", tall ? android.view.Gravity.TOP : android.view.Gravity.CENTER_VERTICAL);
         v.setViewVisibility(R.id.bar, View.GONE); // until there's a bus
         v.setViewVisibility(R.id.hero, View.GONE);
@@ -161,7 +165,7 @@ public class BusWidget extends AppWidgetProvider {
         v.setTextColor(R.id.wx, fg);
         v.setViewVisibility(R.id.wx, word.isEmpty() ? View.GONE : View.VISIBLE);
         // Like the ETR board: one list of the next buses at all your stops, soonest first.
-        List<long[]> order = new ArrayList<>(); // {leave time, index into deps}
+        List<WidgetRows.Trip> trips = new ArrayList<>();
         List<JSONObject> deps = new ArrayList<>();
         boolean offline = false;
         java.util.Set<String> alerts = new java.util.LinkedHashSet<>(); // ETS: stop closed or moved, use #1457
@@ -175,7 +179,7 @@ public class BusWidget extends AppWidgetProvider {
             walking |= s.optLong("walk", 0) > 0;
             picked |= s.has("only");
             try {
-                offline |= departures(c, p, s, extra, deps, order, alerts, 0, by);
+                offline |= departures(c, p, s, extra, deps, trips, alerts, 0, by);
                 if (!s.optString("ended").isEmpty()) ended.add(s);
             } catch (Exception e) {
                 android.util.Log.w("yeg", s.optString("name") + ": " + e);
@@ -183,18 +187,22 @@ public class BusWidget extends AppWidgetProvider {
                 failed = true;
                 v.addView(R.id.rows, note(c, s.optString("name") + (dropped(e) ? ": ETS no longer lists this stop."
                     : ": can't load, and no saved timetable yet."), fg));
-                room -= 34;
+                room -= noteH;
             }
         }
-        java.util.Map<String, List<Long>> then = collapse(deps, order);
         boolean allEnded = !ended.isEmpty() && ended.size() == here; // then it's the whole message, below
         if (!allEnded) for (JSONObject s : ended) alerts.add(s.optString("name") + ": " + s.optString("ended").replaceFirst("^T", "t") + ".");
+        int alertH = wide ? noteH : 2 * noteH; // a narrow widget needs two lines for it
         for (String a : alerts) {
-            if (room < 34) break;
+            if (room < alertH) break;
             RemoteViews n = note(c, a, fg);
             n.setTextColor(R.id.text, glass || dark ? 0xFFF1D892 : 0xFF6B4F00); // the page's warning yellow
+            if (!wide) {
+                n.setBoolean(R.id.text, "setSingleLine", false);
+                n.setInt(R.id.text, "setMaxLines", 2);
+            }
             v.addView(R.id.rows, n);
-            room -= 34;
+            room -= alertH;
         }
         if (offline && !blocked.isEmpty()) { // say it even when there's no room: it's why the times are wrong
             RemoteViews n = note(c, blocked + " Tap to allow it.", fg);
@@ -204,87 +212,123 @@ public class BusWidget extends AppWidgetProvider {
                 ? Settings.ACTION_IGNORE_BACKGROUND_DATA_RESTRICTIONS_SETTINGS : Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                 Uri.parse("package:" + c.getPackageName())), PendingIntent.FLAG_IMMUTABLE));
             v.addView(R.id.rows, n);
-            room -= 50;
-        } else if (offline && room >= 34) {
+            room -= 2 * noteH;
+        } else if (offline && room >= noteH) {
             v.addView(R.id.rows, note(c, online(c) ? "Live times are down right now: scheduled times." : "No connection: scheduled times.", fg));
-            room -= 34;
+            room -= noteH;
         }
-        if (order.isEmpty()) { // the same words as the page, plus the walk: a bus you can't reach isn't shown
+        if (trips.isEmpty()) { // the same words as the page, plus the walk: a bus you can't reach isn't shown
             if (!failed && !(offline && !blocked.isEmpty())) v.addView(R.id.rows, alone(v, note(c,
                 emptyNote(allEnded ? ended.get(0).optString("ended") : "", here, walking, picked, offline, savedTo(p, stops, group), System.currentTimeMillis() / 1000, DateFormat.getTimeFormat(c)), fg), w, h));
             return v;
         }
         long now = System.currentTimeMillis() / 1000;
-        // The next bus, big, with the wave that fills over its last 15 minutes (a still picture: widgets can't animate).
-        JSONObject d = deps.get((int) order.get(0)[1]);
-        long leave = order.get(0)[0] - now;
-        v.setViewVisibility(R.id.hero, View.VISIBLE);
-        v.setViewVisibility(R.id.bar, tall ? View.VISIBLE : View.GONE);
-        float fill = Math.min(1f, Math.max(0.04f, 1 - leave / 900f)); // over its last 15 minutes
-        if (glass) v.setImageViewBitmap(R.id.cookie, ring(c, route(d), tall ? 76 : 52, fill, fg));
-        else {
-            v.setViewVisibility(R.id.wave, tall ? View.VISIBLE : View.GONE);
-            v.setImageViewBitmap(R.id.cookie, badge(c, route(d), 1, tall ? 56 : 44, chip, chipText));
-        }
-        v.setContentDescription(R.id.cookie, "Route " + route(d));
-        v.setTextViewText(R.id.big, when(c, d, leave, true));
-        v.setTextViewTextSize(R.id.big, TypedValue.COMPLEX_UNIT_SP, glass ? 30 : tall ? 34 : 28);
-        v.setTextViewText(R.id.dest, head(d));
-        StringBuilder next = new StringBuilder(); // "then 13, 25 min", or the stop when there's no later bus
-        List<Long> later = then.get(d.optString("route") + "|" + d.optString("headsign"));
-        for (int i = 1; i < Math.min(3, later.size()); i++)
-            next.append(i == 1 ? "then " : ", ").append(Math.max(0, Math.round((later.get(i) - now) / 60.0)));
-        String stop = d.optString("stop"), more = later.size() > 1 ? next + " min" : tall ? "" : stop;
-        if (here > 1 && !more.equals(stop)) more = more.isEmpty() ? stop : stop + " \u00b7 " + more;
-        if (here > 1 && !tall) more = "Catch next \u00b7 " + more; // a short widget hides the top line that says it
-        // Not live (timetable, or ETS's feed stalled): say so on the hero itself, as a small widget has no room for notes.
-        if (!d.optBoolean("live")) more = more.isEmpty() ? "Not live" : "Not live \u00b7 " + more;
-        v.setTextViewText(R.id.then, glass && !more.isEmpty() ? "\u00b7 " + more : more);
-        // Across stops the lead is the bus to leave for first, not the app's first card: say why it's on top (2026-10-27).
-        v.setTextViewText(R.id.stop, here > 1 ? "Catch next \u00b7 " + (group.isEmpty() ? here + " stops" : group) : stop);
-        if (tall && !glass) v.setImageViewBitmap(R.id.wave, wave(c, w - 28, fill, chip));
-        int rowH = here > 1 ? 50 : 34;
-        // Each stop's next bus first, then the soonest of the rest: ten routes at a transit centre used to fill the
-        // rows and hide your other stop's only bus under a "2 stops" heading (2026-10-24).
-        java.util.Set<String> seen = new java.util.HashSet<>(java.util.Collections.singleton(d.optString("sid")));
-        List<long[]> rest = order.subList(1, order.size()), pick = new ArrayList<>();
-        for (long[] o : rest) if (seen.add(deps.get((int) o[1]).optString("sid"))) pick.add(o);
-        for (long[] o : rest) if (!pick.contains(o)) pick.add(o);
-        pick = new ArrayList<>(pick.subList(0, Math.min(pick.size(), Math.max(0, room / rowH))));
-        pick.sort((x, y) -> Long.compare(x[0], y[0]));
-        for (long[] o : pick) {
-            v.addView(R.id.rows, row(c, deps.get((int) o[1]), o[0] - now, here > 1, glass, dark, fg, chip, chipText));
-            room -= rowH;
-        }
+        WidgetRows plan = new WidgetRows(trips);
+        int rowH = here > 1 || !wide ? twoLines : oneLine;
+        List<WidgetRows.Trip> rows = plan.routes(room / rowH);
+        room -= rows.size() * rowH;
         // Room left: your other groups (Home, Work...), each under its name, the same way.
+        List<RemoteViews> below = new ArrayList<>();
         java.util.Set<String> others = new java.util.LinkedHashSet<>();
         for (JSONObject s : stops) if (!s.optString("group").isEmpty() && !s.optString("group").equals(group)) others.add(s.optString("group"));
         for (String g : others) {
-            if (group.isEmpty() || room < 26 + 34) break;
+            if (group.isEmpty() || room < noteH + oneLine) break;
             List<JSONObject> gd = new ArrayList<>();
-            List<long[]> go = new ArrayList<>();
+            List<WidgetRows.Trip> gt = new ArrayList<>();
             int n = 0;
             for (JSONObject s : stops) {
                 if (!g.equals(s.optString("group"))) continue;
                 n++;
                 try {
-                    departures(c, p, s, extra, gd, go, new java.util.HashSet<>(), 300, by);
+                    departures(c, p, s, extra, gd, gt, new java.util.HashSet<>(), 300, by);
                 } catch (Exception e) {
                     android.util.Log.w("yeg", g + " " + s.optString("name") + ": " + e);
                 }
             }
-            collapse(gd, go);
-            if (go.isEmpty()) continue;
-            RemoteViews head = note(c, g, fg);
-            v.addView(R.id.rows, head);
-            room -= 26;
-            for (long[] o : go) {
-                if (room < (n > 1 ? 50 : 34)) break;
-                v.addView(R.id.rows, row(c, gd.get((int) o[1]), o[0] - now, n > 1, glass, dark, fg, chip, chipText));
-                room -= n > 1 ? 50 : 34;
-            }
+            int gh = n > 1 || !wide ? twoLines : oneLine;
+            if (gt.isEmpty() || room < noteH + gh) continue;
+            below.add(note(c, g, fg));
+            room -= noteH;
+            WidgetRows gp = new WidgetRows(gt);
+            List<WidgetRows.Trip> list = new ArrayList<>(gp.routes(room / gh - 1));
+            list.add(0, gp.hero);
+            for (WidgetRows.Trip t : list) below.add(row(c, gd.get(t.index), t, "", n > 1, w, glass, dark, fg, chip, chipText, clock));
+            room -= list.size() * gh;
         }
+        // Still room: later trips get rows of their own. One route at two stops left 40% of the card empty (2026-12-28).
+        List<WidgetRows.Trip> later = plan.later(room / rowH), then = plan.then(later);
+        rows.addAll(later);
+        rows.sort((x, y) -> Long.compare(x.leave, y.leave));
+        WidgetRows.Trip last = null; // the hero route's last row says what comes after it, so the times read in order
+        for (WidgetRows.Trip t : later) if (t.line.equals(plan.hero.line)) last = t;
+
+        hero(c, v, deps.get(plan.hero.index), plan.hero, last == null ? then : new ArrayList<>(), here, group, word, w, h, glass, fg, chip, chipText, clock);
+        for (WidgetRows.Trip t : rows)
+            v.addView(R.id.rows, row(c, deps.get(t.index), t, t == last ? WidgetRows.thenText(then, 2, clock) : "", here > 1, w, glass, dark, fg, chip, chipText, clock));
+        for (RemoteViews b : below) v.addView(R.id.rows, b);
         return v;
+    }
+
+    /** The next bus, big, with the wave that fills over its last 15 minutes (a still picture: widgets can't animate). */
+    private static void hero(Context c, RemoteViews v, JSONObject d, WidgetRows.Trip t, List<WidgetRows.Trip> then, int here, String group, String word,
+                             int w, int h, boolean glass, int fg, int chip, int chipText, java.text.DateFormat clock) {
+        boolean tall = h >= 100, wide = w >= 200, tiny = !tall && w < 150, low = h < 66, full = tall && wide;
+        float dp = c.getResources().getDisplayMetrics().density;
+        int padX = tall ? (glass ? 12 : 14) : tiny ? 8 : 12, padY = tall ? padX : low ? 4 : 8;
+        v.setViewPadding(R.id.root, Math.round(padX * dp), Math.round(padY * dp), Math.round(padX * dp), Math.round(padY * dp));
+        v.setViewVisibility(R.id.hero, View.VISIBLE);
+        v.setViewVisibility(R.id.bar, tall && (wide || !glass) ? View.VISIBLE : View.GONE);
+        float fill = Math.min(1f, Math.max(0.04f, 1 - (t.leave - System.currentTimeMillis() / 1000) / 900f));
+        int badge = tiny ? 36 : glass ? (full ? 76 : Math.min(52, h - 2 * padY)) : full ? 56 : Math.min(44, h - 2 * padY);
+        v.setImageViewBitmap(R.id.cookie, tiny ? badge(c, route(d), 0, 26, chip, chipText)
+            : glass ? ring(c, route(d), badge, fill, fg) : badge(c, route(d), 1, badge, chip, chipText));
+        v.setContentDescription(R.id.cookie, "Route " + route(d));
+        if (!glass) {
+            v.setViewVisibility(R.id.wave, tall ? View.VISIBLE : View.GONE);
+            if (tall) v.setImageViewBitmap(R.id.wave, wave(c, w - 2 * padX, fill, chip));
+            v.setViewVisibility(R.id.mid, wide ? View.VISIBLE : View.GONE);
+        } else v.setViewPadding(R.id.mid, Math.round((wide ? 16 : 8) * dp), 0, 0, 0);
+
+        // The label sits over the time where the width is short, beside it on the wide ring.
+        boolean beside = glass && wide, live = d.optBoolean("live");
+        int timeSp = tiny ? 18 : low ? 20 : full ? (glass ? 30 : 32) : 28, labelSp = beside && !low ? 15 : tiny || low ? 10 : 13;
+        String label = WidgetRows.label(d.optBoolean("walking")), time = WidgetRows.time(t.at, clock);
+        // Not live (timetable, or ETS's feed stalled): say so on the hero itself, as a small widget has no room for notes.
+        String off = live ? "" : "Not live", one = WidgetRows.thenText(then, 1, clock), two = WidgetRows.thenText(then, 2, clock);
+        String stop = d.optString("stop"), where = here > 1 || !tall ? stop : "", why = here > 1 && !tall ? "Catch next" : "";
+        int room = w - 2 * padX - badge;
+        String tail = "";
+        if (beside) {
+            double left = room - 16 - width(c, label + " ", labelSp, true) - width(c, time, timeSp, true);
+            tail = WidgetRows.fit(left, x -> width(c, " \u00b7 " + x, labelSp, false), WidgetRows.join(off, two), WidgetRows.join(off, one), off);
+        }
+        v.setTextViewText(R.id.big, timeText(label, time, tail, (float) labelSp / timeSp, !beside));
+        v.setInt(R.id.big, "setMaxLines", beside ? 1 : 2);
+        v.setTextViewTextSize(R.id.big, TypedValue.COMPLEX_UNIT_SP, timeSp);
+        if (!live && !wide) v.setTextColor(R.id.big, fg & 0xB3FFFFFF); // no room for the words: faded, as on the rows
+
+        String head = head(d);
+        v.setTextViewText(R.id.dest, head);
+        if (glass) {
+            int sp = !wide || low ? 12 : 15;
+            v.setTextViewTextSize(R.id.dest, TypedValue.COMPLEX_UNIT_SP, sp);
+            v.setTextViewTextSize(R.id.then, TypedValue.COMPLEX_UNIT_SP, sp);
+            String more = WidgetRows.fit(room - 16 - width(c, head, sp, false) - 4, x -> width(c, "\u00b7 " + x, sp, false), WidgetRows.join(why, where), where, "");
+            v.setTextViewText(R.id.then, more.isEmpty() ? "" : "\u00b7 " + more);
+        } else {
+            int lines = h >= 70 ? 2 : 1;
+            v.setInt(R.id.then, "setMaxLines", lines);
+            double left = (room - 20 - Math.max(width(c, time, timeSp, true), width(c, label, labelSp, true))) * (lines > 1 ? 1.7 : 1); // a wrapped line ends early
+            v.setTextViewText(R.id.then, WidgetRows.fit(left, x -> width(c, x, 12, false), WidgetRows.join(off, why, where, two),
+                WidgetRows.join(off, why, where, one), WidgetRows.join(off, where, one), WidgetRows.join(off, where)));
+        }
+        // Across stops the lead is the bus to leave for first, not the app's first card: say why it's on top (2026-10-27).
+        String from = group.isEmpty() ? here + " stops" : group;
+        double top = glass ? room - 16 - width(c, word, 13, false) - 8 : w - 2 * padX - width(c, word, 12, false) - width(c, time, 12, true) - 8;
+        v.setTextViewText(R.id.stop, !wide ? head : here == 1 ? stop
+            : WidgetRows.fit(top, x -> width(c, x, glass ? 13 : 12, !glass), "Catch next \u00b7 " + from, from));
+        v.setViewPadding(R.id.rows, 0, tall && glass ? Math.round(8 * dp) : 0, 0, 0); // a short widget needs its whole height
+        if (!wide) v.setViewVisibility(R.id.wx, View.GONE);
     }
 
     /** The saved timetable's end for this group's stops (the earliest, 0 when one has none): it covers 30 h from when it was saved. */
@@ -307,8 +351,9 @@ public class BusWidget extends AppWidgetProvider {
         if (offline && to < now + 3 * 3600) { // to == 0: a copy that says nothing about its end is as bad as an ended one
             long ago = now - to;
             String end = to > now ? "only run to " + clock.format(new java.util.Date(to * 1000))
-                : "ended " + (ago >= 48 * 3600 ? ago / 86400 + " days" : ago >= 3600 ? ago / 3600 + " h" : Math.max(1, ago / 60) + " min") + " ago";
-            return "Live is down; saved times " + end + ". Open the app.";
+                : ago < 3600 ? "ended at " + clock.format(new java.util.Date(to * 1000))
+                : "ended " + (ago >= 48 * 3600 ? ago / 86400 + " days" : ago / 3600 + " h") + " ago";
+            return "Live is down; saved times " + end + (end.endsWith(".") ? "" : ".") + " Open the app."; // Canadian clocks end in "p.m."
         }
         return walking ? "No bus you can still walk to in the next 3 hours." : picked ? "No buses on your routes in the next 3 hours."
             : "No buses in the next 3 hours.";
@@ -325,35 +370,59 @@ public class BusWidget extends AppWidgetProvider {
         return "api/weather" + (stopId.matches("[a-z]{3}:.*") ? "?city=" + stopId.substring(0, 3) : "");
     }
 
-    /** Soonest first, one line per route and direction: routes 1 and 2 both show, a second 1 doesn't (nor the same
-     *  bus at two of your stops; the stop you'd leave for first wins). Returns each line's times, for "then". */
-    private static java.util.Map<String, List<Long>> collapse(List<JSONObject> deps, List<long[]> order) {
-        order.sort((x, y) -> Long.compare(x[0], y[0]));
-        java.util.Map<String, List<Long>> then = new java.util.HashMap<>();
-        order.removeIf(o -> { JSONObject d = deps.get((int) o[1]);
-            List<Long> t = then.computeIfAbsent(d.optString("route") + "|" + d.optString("headsign"), k -> new ArrayList<>());
-            t.add(o[0]); return t.size() > 1; });
-        return then;
-    }
-
-    /** One bus under the hero; with its stop's name small underneath when the group has several stops. */
-    private static RemoteViews row(Context c, JSONObject r, long leave, boolean stop, boolean glass, boolean dark, int fg, int chip, int chipText) {
+    /** One bus under the hero; with its stop's name small underneath when the group has several stops. A narrow widget has the
+     *  time over where it goes. then: the later times that have no row. */
+    private static RemoteViews row(Context c, JSONObject r, WidgetRows.Trip t, String then, boolean stop, int w, boolean glass, boolean dark,
+                                   int fg, int chip, int chipText, java.text.DateFormat clock) {
         RemoteViews row = new RemoteViews(c.getPackageName(), glass ? R.layout.widget_row : R.layout.widget_row_m);
         if (!glass) row.setInt(R.id.row, "setBackgroundResource", dark ? R.drawable.widget_row_dark : R.drawable.widget_row_light);
         row.setImageViewBitmap(R.id.badge, badge(c, route(r), 0, 26, chip, chipText));
         row.setContentDescription(R.id.badge, "Route " + route(r)); // the badge is a picture: TalkBack read nothing
-        CharSequence head = head(r);
-        if (stop) {
-            android.text.SpannableString s = new android.text.SpannableString(head + "\n" + r.optString("stop"));
-            s.setSpan(new android.text.style.RelativeSizeSpan(.8f), head.length() + 1, s.length(), 0);
-            s.setSpan(new android.text.style.ForegroundColorSpan(fg & 0xB3FFFFFF), head.length() + 1, s.length(), 0);
-            head = s;
-        }
-        row.setTextViewText(R.id.head, head);
-        row.setTextViewText(R.id.times, when(c, r, leave, false));
+        String head = head(r), label = WidgetRows.label(r.optBoolean("walking")), time = WidgetRows.time(t.at, clock);
+        int faded = fg & 0xB3FFFFFF, timeColor = r.optBoolean("live") ? fg : faded; // faded = scheduled, not live
         row.setTextColor(R.id.head, fg);
-        row.setTextColor(R.id.times, r.optBoolean("live") ? fg : fg & 0xB3FFFFFF); // faded = scheduled, not live
+        row.setTextColor(R.id.times, timeColor);
+        if (w < 200) {
+            row.setTextViewText(R.id.head, small(label + " " + time, head, fg));
+            row.setTextViewTextSize(R.id.head, TypedValue.COMPLEX_UNIT_SP, 13);
+            row.setTextColor(R.id.head, timeColor);
+            row.setViewVisibility(R.id.times, View.GONE);
+            return row;
+        }
+        double times = stop ? Math.max(width(c, label, 11, true), width(c, time, 16, true)) : width(c, label + " " + time, 16, true);
+        double room = w - 28 - 12 - 36 - 16 - times;
+        if (stop) {
+            String name = r.optString("stop");
+            row.setTextViewText(R.id.head, small(head, WidgetRows.fit(room, x -> width(c, x, 12, false), WidgetRows.join(name, then), name), faded));
+        } else row.setTextViewText(R.id.head, WidgetRows.fit(room, x -> width(c, x, 15, false), WidgetRows.join(head, then), head));
+        row.setTextViewText(R.id.times, timeText(label, time, "", stop ? .7f : 1, stop));
         return row;
+    }
+
+    /** A line of text and a smaller one under it. */
+    private static CharSequence small(String top, String under, int underColor) {
+        android.text.SpannableString s = new android.text.SpannableString(top + "\n" + under);
+        s.setSpan(new android.text.style.RelativeSizeSpan(.8f), top.length() + 1, s.length(), 0);
+        s.setSpan(new android.text.style.ForegroundColorSpan(underColor), top.length() + 1, s.length(), 0);
+        return s;
+    }
+
+    /** "Leave at 13:35", the words smaller than the time and over or beside it, then the tail in the words' size. */
+    private static CharSequence timeText(String label, String time, String tail, float labelSize, boolean over) {
+        String end = tail.isEmpty() ? "" : " \u00b7 " + tail;
+        android.text.SpannableString s = new android.text.SpannableString(label + (over ? "\n" : " ") + time + end);
+        int at = label.length() + 1 + time.length();
+        s.setSpan(new android.text.style.RelativeSizeSpan(labelSize), 0, label.length() + 1, 0);
+        s.setSpan(new android.text.style.RelativeSizeSpan(labelSize), at, s.length(), 0);
+        return s;
+    }
+
+    /** How wide a text is, in dp, with 6% to spare for a phone's own font. */
+    private static double width(Context c, String text, int sp, boolean bold) {
+        Paint p = new Paint();
+        p.setTypeface(Typeface.create("sans-serif", bold ? Typeface.BOLD : Typeface.NORMAL));
+        p.setTextSize(100);
+        return p.measureText(text) / 100 * sp * c.getResources().getConfiguration().fontScale * 1.06;
     }
 
     private static String route(JSONObject d) {
@@ -363,26 +432,6 @@ public class BusWidget extends AppWidgetProvider {
     private static String head(JSONObject d) {
         String route = route(d), head = d.optString("headsign");
         return head.startsWith(route + " ") ? head.substring(route.length() + 1) : head;
-    }
-
-    /** "3 min", "Due", "Go now" (or "Go" on a row), or the clock time past an hour; the "min" small. With a walk it
-     *  counts to leaving, so it says so: an unlabelled "8 min" read as the bus, where the app said "Bus in 19 min" (2026-10-26). */
-    private static CharSequence when(Context c, JSONObject d, long leave, boolean big) {
-        long m = Math.round(leave / 60.0);
-        boolean walking = d.optBoolean("walking");
-        if (walking && leave < 30) return big ? "Go now" : "Go";
-        if (m <= 0) return "Due";
-        if (m >= 60) {
-            String t = DateFormat.getTimeFormat(c).format(new java.util.Date((System.currentTimeMillis() / 1000 + leave) * 1000));
-            return walking ? "Go at " + t : t;
-        }
-        String pre = walking ? "Go in " : "";
-        android.text.SpannableString s = new android.text.SpannableString(pre + m + " min");
-        if (big) { // rows: one size
-            s.setSpan(new android.text.style.RelativeSizeSpan(.5f), s.length() - 4, s.length(), 0);
-            if (walking) s.setSpan(new android.text.style.RelativeSizeSpan(.5f), 0, pre.length(), 0);
-        }
-        return s;
     }
 
     /** A route badge as a picture: shape 0 = row pill, 1 = Material cookie, 2 = Glass rounded square. */
@@ -488,10 +537,10 @@ public class BusWidget extends AppWidgetProvider {
     }
 
     /**
-     * One stop's buses, filtered like the page (my routes, walk time, how many), added as {leave time, index}.
+     * One stop's buses, filtered like the page (my routes, walk time, how many), added as trips.
      * Offline it falls back to the stop's saved 30 h timetable, as the page does, and returns true.
      */
-    private static boolean departures(Context c, SharedPreferences p, JSONObject s, int extra, List<JSONObject> deps, List<long[]> order,
+    private static boolean departures(Context c, SharedPreferences p, JSONObject s, int extra, List<JSONObject> deps, List<WidgetRows.Trip> trips,
                                       java.util.Set<String> alerts, int maxAge, long by) throws Exception {
         String id = Uri.encode(s.optString("id")), key = "tt:" + s.optString("id");
         JSONObject tt;
@@ -557,12 +606,17 @@ public class BusWidget extends AppWidgetProvider {
         long skew = System.currentTimeMillis() / 1000 - now;
         JSONArray only = s.optJSONArray("only");
         int room = s.optInt("n", 3);
-        for (int i = 0; i < all.length() && room > 0; i++) {
+        java.util.Set<String> lines = new java.util.HashSet<>();
+        for (int i = 0; i < all.length(); i++) {
             JSONObject d = all.getJSONObject(i);
             if (only != null && !only.toString().contains("\"" + d.optString("route") + "\"")) continue;
             if (left(d.getLong("time"), walk, now, d.optBoolean("at"))) continue;
-            d.put("walking", walk > 0).put("stop", s.optString("name")).put("sid", s.optString("id"));
-            order.add(new long[]{d.getLong("time") - walk + skew, deps.size()});
+            String line = d.optString("route") + "|" + d.optString("headsign");
+            if (!WidgetRows.lists(room, lines.contains(line), d.getLong("time"), now)) continue;
+            lines.add(line);
+            d.put("walking", walk > 0).put("stop", s.optString("name"));
+            long leave = d.getLong("time") - walk;
+            trips.add(new WidgetRows.Trip(leave + skew, leave, line, s.optString("id"), d.optString("trip"), deps.size()));
             deps.add(d);
             room--;
         }

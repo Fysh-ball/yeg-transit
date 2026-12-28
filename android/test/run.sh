@@ -11,4 +11,5 @@ BT=$HOME/Android/Sdk/build-tools/35.0.0
   --min-sdk-version 26 --target-sdk-version 34 /tmp/widget-test/res.zip
 javac --release 11 -classpath "$JAR" -d /tmp/widget-test $(find /tmp/widget-test/gen -name "*.java") src/site/fysh/bus/*.java test/*.java 2>&1 | grep -v '^Note:' | head -20 || true
 java -cp "$JAR:/tmp/widget-test" site.fysh.bus.WidgetStaleTest
+java -cp "$JAR:/tmp/widget-test" site.fysh.bus.WidgetRowsTest
 java -cp "$JAR:/tmp/widget-test" site.fysh.bus.LeaveTimeTest
