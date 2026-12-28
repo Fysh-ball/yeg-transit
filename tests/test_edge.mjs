@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 import { onRequest } from "../functions/api/[[path]].js";
+import { onRequest as cityRequest } from "../functions/city/[[path]].js";
 
 const BUSES = { yeg: [53.52, -113.68], cgy: [51.01, -114.18], yyj: [48.49, -123.42] };
 let asked;
@@ -52,4 +53,34 @@ test("an unknown code gets the origin's refusal, not Edmonton", async () => {
 test("a malformed code is refused without asking the origin", async () => {
   for (const code of ["YYJ", "yy", "yyjx", "y1j", "yyj%0A"]) assert.equal((await get(`?city=${code}`)).status, 404, code);
   assert.deepEqual(asked, []);
+});
+
+const cityPage = (path) => cityRequest({ request: new Request(`https://canadabus.org${path}`), waitUntil() {} });
+const html = (body, status = 200) => async (u) => (asked.push(new URL(u).pathname + new URL(u).search),
+  new Response(body, { status, headers: { "content-type": "text/html; charset=utf-8" } }));
+
+test("a city page comes from the bus server once an hour, whatever the query", async () => {
+  globalThis.fetch = html("Calgary");
+  for (const path of ["/city/calgary", "/city/calgary?x=1"]) {
+    const r = await cityPage(path);
+    assert.deepEqual([r.status, await r.text(), r.headers.get("cache-control")], [200, "Calgary", "no-cache"]);
+  }
+  assert.deepEqual(asked, ["/city/calgary"]);
+});
+
+test("a city page past its hour still opens when both bus servers are down", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 0 });
+  globalThis.fetch = html("Calgary");
+  await cityPage("/city/calgary");
+  t.mock.timers.tick(2 * 3600 * 1000);
+  globalThis.fetch = html("down", 502);
+  assert.equal(await (await cityPage("/city/calgary")).text(), "Calgary");
+  assert.equal((await cityPage("/city/toronto")).status, 503);
+});
+
+test("a city that isn't served stays a 404 and is not kept", async () => {
+  globalThis.fetch = html("not here", 404);
+  assert.equal((await cityPage("/city/atlantis")).status, 404);
+  globalThis.fetch = html("now served");
+  assert.equal((await cityPage("/city/atlantis")).status, 200);
 });

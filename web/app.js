@@ -619,15 +619,23 @@ async function loadCities() {
   if (stops.some((s) => cityOf(s.id) !== "yeg")) renderAll(); // cards drawn before this answer named the city wrong ("this city")
   if (!cities.includes(city)) { city = "yeg"; loadWeather().then(() => renderAll()); } // a saved city we no longer serve: its weather was asked for
   drawCityPick();
+  const asked = new URLSearchParams(location.search).get("city"); // the button on a /city/ page
+  if (cities.includes(asked)) {
+    history.replaceState(history.state, "", location.pathname + location.hash);
+    pickCity(asked);
+    setAdd(true, false);
+  }
   autoCity();
 }
 // A pick by hand sticks (yeg.cityset); without one, the city follows where the rider is, but only if location is already
 // allowed: no prompt just for this. Off, denied or blocked: the last choice stays (Edmonton on a first visit).
 $("#city-pick").onchange = (e) => {
-  if (e.target.id !== "city-sel") return;
-  try { localStorage.setItem("yeg.cityset", "1"); } catch { /* storage blocked: sticks for this visit only */ }
-  setCity(e.target.value);
+  if (e.target.id === "city-sel") pickCity(e.target.value);
 };
+function pickCity(c) {
+  try { localStorage.setItem("yeg.cityset", "1"); } catch { /* storage blocked: sticks for this visit only */ }
+  setCity(c);
+}
 async function autoCity() {
   try {
     if (cities.length < 2 || localStorage.getItem("yeg.cityset") || !navigator.geolocation) return;
@@ -1525,4 +1533,4 @@ window.addEventListener("pageshow", (e) => e.persisted && renderAll()); // back 
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { renderAll(); wake(); nearestGroup(); } });
 // The version this page runs, from its own script tag (bumped with every release), so you can tell an update arrived.
 $("#version").textContent = `Version ${(document.querySelector('script[src*="app.js"]')?.src.match(/v=(\d+)/) || [, "?"])[1]}`;
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=144").catch((e) => console.warn("sw:", e.message));
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=145").catch((e) => console.warn("sw:", e.message));

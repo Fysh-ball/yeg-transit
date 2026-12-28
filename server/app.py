@@ -231,14 +231,20 @@ FEEDS = {c: f for c, f in json.load(open(os.path.join(os.path.dirname(os.path.ab
                                          encoding="utf-8"))["cities"].items() if not f.get("hold")}
 
 
+# Built in: its own database, live feeds and routes. FEEDS stays without it, since a code in FEEDS goes to the shared city routes.
+EDMONTON = {"name": "Edmonton", "agency": "Edmonton Transit Service (ETS)", "tz": "America/Edmonton", "live": True,
+            "credit": "Contains information licensed under the Open Government Licence \u2013 City of Edmonton."}
+ALL_CITIES = {"yeg": EDMONTON, **FEEDS}
+
+
 def city_db(c):
-    return CGY_DB if c == "cgy" else os.path.join(DATA, f"gtfs-{c}.db")
+    return DB if c == "yeg" else CGY_DB if c == "cgy" else os.path.join(DATA, f"gtfs-{c}.db")
 
 
 def credit(c):
     """feeds.json credit; {updated} becomes the date of the timetable in use (the db is replaced whole on import, so its
     mtime). STO and Transcollines require "Dernière mise à jour : AAAA-MM-JJ" in their credit."""
-    t = FEEDS[c]["credit"]
+    t = (EDMONTON if c == "yeg" else FEEDS[c])["credit"]
     return t.replace("{updated}", time.strftime("%Y-%m-%d", time.localtime(os.path.getmtime(city_db(c))))) if "{updated}" in t else t
 
 
@@ -1509,6 +1515,148 @@ def city_route(c, db, parts, q):
     return {"error": "not found"}, 0
 
 
+# The pages at /city/<name> for search engines and AI assistants (2026-12-28). The facts come from the timetable in use, so they
+# follow each nightly import.
+WEB_VERSION = re.search(r"yeg-v(\d+)", open(os.path.join(WEB, "sw.js"), encoding="utf-8").read())[1]
+CITY_PAGES = {}  # city -> ((the timetable's file time, the day), page)
+MAIN_ROUTES = 8
+
+
+def city_slug(name):
+    """'Fraser Valley (Chilliwack)' -> 'fraser-valley-chilliwack', "St. John's" -> 'st-johns'."""
+    return re.sub(r"[^a-z0-9]+", "-", name.lower().replace("'", "")).strip("-")
+
+
+CITY_SLUGS = {city_slug(f["name"]): c for c, f in ALL_CITIES.items()}
+
+
+def route_label(short):
+    return re.sub(r"(^|\|)0+(?=\w)", r"\1", short).replace("|", "/")  # as routeLabel in app.js
+
+
+def city_facts(db, today):
+    """Stops and routes with departures, the days the timetable covers, the routes with the most trips from today on (or in
+    the whole timetable once it has ended), and the stop with the most routes."""
+    first, last = db.execute("SELECT min(date), max(date) FROM service_dates").fetchone()
+    routes = db.execute("""
+        WITH days AS (SELECT service_id, count(*) AS n FROM service_dates WHERE date>=? GROUP BY service_id),
+             runs AS (SELECT route_id, service_id, count(*) AS n FROM trips GROUP BY route_id, service_id)
+        SELECT r.short, max(r.long) FROM runs JOIN days USING(service_id) JOIN routes r USING(route_id)
+        GROUP BY CASE r.short WHEN '' THEN r.long ELSE r.short END ORDER BY sum(runs.n * days.n) DESC, r.short""",
+                        (today if last >= today else first,)).fetchall()
+    hub = db.execute("""SELECT s.name, s.code, sr.routes FROM stop_routes sr JOIN stops s USING(stop_id)
+        ORDER BY length(sr.routes) - length(replace(sr.routes, ',', '')) DESC, s.name LIMIT 1""").fetchone()
+    return {"stops": db.execute("SELECT count(*) FROM stop_routes").fetchone()[0], "routes": len(routes),
+            "main": routes[:MAIN_ROUTES], "first": first, "last": last, "hub": hub}
+
+
+def long_date(ymd):
+    d = datetime.strptime(ymd, "%Y%m%d")
+    return f"{d.day} {d:%B %Y}"
+
+
+def count_of(n, word):
+    return f"{n:,} {word}{'' if n == 1 else 's'}"
+
+
+def route_item(short, long):
+    label = route_label(short)
+    if not label or not long or long.lower() in (label.lower(), f"route {label}".lower()):
+        return f"<li><b>{html.escape(label or long)}</b></li>"
+    if not label[0].isdigit() and long.lower().startswith(label.lower() + " "):  # "Capital", "Capital Line"
+        return f"<li><b>{html.escape(long)}</b></li>"
+    return f"<li><b>{html.escape(label)}</b> {html.escape(long)}</li>"
+
+
+def city_html(code, city, facts, credit_line, today):
+    e = html.escape
+    name, agency, live = city["name"], city["agency"], city["live"]
+    size = f"{count_of(facts['stops'], 'stop')} and {count_of(facts['routes'], 'route')}"
+    title = f"{name} {'live bus times' if live else 'bus timetable'}: {agency} stops and routes"
+    about = f"{'Live bus times' if live else 'Bus timetable'} for {name}: {size} of {agency}. Free, no ads, no account."
+    if live:
+        times = "<b>Live times.</b> The minutes to your next departure come from the agency's live feed. When it has nothing for a trip, you see the scheduled time."
+    else:
+        times = "<b>Timetable only.</b> You see the scheduled times here. Delays and cancelled trips don't show."
+    if facts["last"] < today:
+        span = f"The timetable here ended on {long_date(facts['last'])}, so the app shows no times for {e(name)} now."
+    elif facts["first"] > today:
+        span = f"The timetable here starts on {long_date(facts['first'])} and runs to {long_date(facts['last'])}."
+    else:
+        span = f"The timetable here runs to {long_date(facts['last'])}."
+    stop, number, at_hub = facts["hub"]
+    by_number = lambda r: (int(re.match(r"\d*", r)[0] or 1e9), r)
+    served_by = ", ".join(sorted(map(route_label, at_hub.split(",")), key=by_number))
+    hub = (f"<p>The stop with the most routes is {e(stop)}{'' if number == stop else f' (stop {e(number)})'}: {e(served_by)}.</p>"
+           if "," in at_hub else "")
+    typed = "its number, a street, an address or a place" if code == "yeg" else "its number or its name"
+    heading, main = "Routes", ""
+    if facts["routes"] > MAIN_ROUTES:
+        heading, main = "Main routes", f"<p>The {MAIN_ROUTES} with the most trips, out of {facts['routes']}:</p>"
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{e(title)}</title>
+<meta name="description" content="{e(about)}">
+<link rel="canonical" href="https://canadabus.org/city/{city_slug(name)}">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<script>try {{ const t = localStorage.getItem("yeg.theme"); if (t) document.documentElement.dataset.theme = t; }} catch {{}}</script>
+<link rel="stylesheet" href="/style.css?v={WEB_VERSION}">
+</head>
+<body>
+<header>
+  <a class="brand" href="/"><img src="/icon.svg" alt=""><b>Canada Bus</b></a>
+</header>
+<main class="policy">
+  <h1>{e(name)} bus times</h1>
+  <p>{e(agency)}: {size}.</p>
+  <p>{times}</p>
+  <p>{span}</p>
+  <p><a class="open-app" href="/?city={code}">Open {e(name)} in the app</a></p>
+
+  <h2>Find your stop</h2>
+  <ul>
+    <li>Type {typed}. The number is usually on the stop sign.</li>
+    <li>Or tap <b>Near me</b> for the stops around you.</li>
+    <li>Tap <b>Add</b>, and the stop is there each time you open the app.</li>
+  </ul>
+  {hub}
+
+  <h2>{heading}</h2>
+  {main}
+  <ul>{"".join(route_item(*r) for r in facts["main"])}</ul>
+
+  <h2>Where the times come from</h2>
+  <p>{e(credit_line)}</p>
+  <p>Canada Bus is independent. It isn't an official app of {e(agency)}.</p>
+
+  <p><a href="/about.html#cities">All cities</a> &middot; <a href="/guide.html">How to use it</a> &middot; <a href="/privacy.html">Privacy</a></p>
+</main>
+</body>
+</html>
+"""
+
+
+def city_page(slug):
+    """The page for a served city, or None. Built once a day and after each import."""
+    code = CITY_SLUGS.get(slug)
+    if (code != "yeg" and code not in CITIES) or not os.path.exists(city_db(code)):
+        return None
+    city, path = ALL_CITIES[code], city_db(code)
+    today = datetime.now(ZoneInfo(city["tz"])).strftime("%Y%m%d")
+    key = os.path.getmtime(path), today
+    if CITY_PAGES.get(code, (None,))[0] != key:
+        db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        try:
+            page = city_html(code, city, city_facts(db, today), credit(code), today)
+        finally:
+            db.close()
+        CITY_PAGES[code] = key, page
+    return CITY_PAGES[code][1]
+
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=WEB, **kw)
@@ -1578,6 +1726,24 @@ class Handler(SimpleHTTPRequestHandler):
         except Exception as e:
             print("api error:", repr(e), file=sys.stderr)
             self.json({"error": "server error"}, 500)
+
+    def send_head(self):  # GET and HEAD of everything outside /api/
+        path = urlparse(self.path).path
+        if not path.startswith("/city/"):
+            return super().send_head()
+        try:
+            page = city_page(path.removeprefix("/city/").rstrip("/"))
+        except Exception as e:
+            print("city page error:", path, repr(e), file=sys.stderr)
+            return self.send_error(500)
+        if not page:
+            return self.send_error(404)
+        body = page.encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        return io.BytesIO(body)
 
     def gtfsrt(self, q):
         """The trip updates as the city sent them (Calgary's re-dated), for our own trip planner (Bramble). private network only: the public host and the

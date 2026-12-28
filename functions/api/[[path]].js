@@ -59,7 +59,7 @@ export async function onRequest({ request, waitUntil }) {
   return r;
 }
 
-async function origin(request, url) {
+export async function origin(request, url) {
   for (const [origin, ms] of ORIGINS) {
     try {
       const r = await fetch(origin + url.pathname + url.search, {

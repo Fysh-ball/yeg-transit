@@ -12,72 +12,72 @@ Made by Little Lantern Labs. Independent: not an official app of any transit age
 
 ## Cities with live times
 
-- Edmonton: Edmonton Transit Service (ETS)
-- Calgary: Calgary Transit
-- Cowichan Valley: BC Transit
-- Port Alberni: BC Transit
-- Campbell River: BC Transit
-- Fraser Valley (Chilliwack): BC Transit
-- Vernon & Shuswap: BC Transit
-- South Okanagan (Penticton): BC Transit
-- Creston Valley: BC Transit
-- Mount Waddington: BC Transit
-- Sunshine Coast: BC Transit
-- West Kootenay (Nelson): BC Transit
-- East Kootenay (Cranbrook): BC Transit
-- Prince George: BC Transit
-- Prince Rupert: BC Transit
-- Terrace & Kitimat: BC Transit
-- Dawson Creek: BC Transit
-- Fort St. John: BC Transit
-- Powell River: BC Transit
-- Smithers: BC Transit
-- Quesnel: BC Transit
-- Williams Lake: BC Transit
-- 100 Mile House: BC Transit
-- Clearwater: BC Transit
-- Revelstoke: BC Transit
-- Merritt: BC Transit
-- Salt Spring Island: BC Transit
-- Nanaimo: BC Transit
-- Squamish: BC Transit
-- Whistler: BC Transit
-- Comox Valley: BC Transit
-- Kamloops: BC Transit
-- Kelowna: BC Transit
-- Victoria: BC Transit
-- Pemberton: BC Transit
-- West Coast (Tofino): BC Transit
+- [Edmonton](https://canadabus.org/city/edmonton): Edmonton Transit Service (ETS)
+- [Calgary](https://canadabus.org/city/calgary): Calgary Transit
+- [Cowichan Valley](https://canadabus.org/city/cowichan-valley): BC Transit
+- [Port Alberni](https://canadabus.org/city/port-alberni): BC Transit
+- [Campbell River](https://canadabus.org/city/campbell-river): BC Transit
+- [Fraser Valley (Chilliwack)](https://canadabus.org/city/fraser-valley-chilliwack): BC Transit
+- [Vernon & Shuswap](https://canadabus.org/city/vernon-shuswap): BC Transit
+- [South Okanagan (Penticton)](https://canadabus.org/city/south-okanagan-penticton): BC Transit
+- [Creston Valley](https://canadabus.org/city/creston-valley): BC Transit
+- [Mount Waddington](https://canadabus.org/city/mount-waddington): BC Transit
+- [Sunshine Coast](https://canadabus.org/city/sunshine-coast): BC Transit
+- [West Kootenay (Nelson)](https://canadabus.org/city/west-kootenay-nelson): BC Transit
+- [East Kootenay (Cranbrook)](https://canadabus.org/city/east-kootenay-cranbrook): BC Transit
+- [Prince George](https://canadabus.org/city/prince-george): BC Transit
+- [Prince Rupert](https://canadabus.org/city/prince-rupert): BC Transit
+- [Terrace & Kitimat](https://canadabus.org/city/terrace-kitimat): BC Transit
+- [Dawson Creek](https://canadabus.org/city/dawson-creek): BC Transit
+- [Fort St. John](https://canadabus.org/city/fort-st-john): BC Transit
+- [Powell River](https://canadabus.org/city/powell-river): BC Transit
+- [Smithers](https://canadabus.org/city/smithers): BC Transit
+- [Quesnel](https://canadabus.org/city/quesnel): BC Transit
+- [Williams Lake](https://canadabus.org/city/williams-lake): BC Transit
+- [100 Mile House](https://canadabus.org/city/100-mile-house): BC Transit
+- [Clearwater](https://canadabus.org/city/clearwater): BC Transit
+- [Revelstoke](https://canadabus.org/city/revelstoke): BC Transit
+- [Merritt](https://canadabus.org/city/merritt): BC Transit
+- [Salt Spring Island](https://canadabus.org/city/salt-spring-island): BC Transit
+- [Nanaimo](https://canadabus.org/city/nanaimo): BC Transit
+- [Squamish](https://canadabus.org/city/squamish): BC Transit
+- [Whistler](https://canadabus.org/city/whistler): BC Transit
+- [Comox Valley](https://canadabus.org/city/comox-valley): BC Transit
+- [Kamloops](https://canadabus.org/city/kamloops): BC Transit
+- [Kelowna](https://canadabus.org/city/kelowna): BC Transit
+- [Victoria](https://canadabus.org/city/victoria): BC Transit
+- [Pemberton](https://canadabus.org/city/pemberton): BC Transit
+- [West Coast (Tofino)](https://canadabus.org/city/west-coast-tofino): BC Transit
 
 ## Cities with timetables only
 
 Canada Bus shows scheduled times here, not live ones. The agency may publish live times elsewhere.
 
-- Red Deer: Red Deer Transit
-- Lethbridge: Lethbridge Transit
-- Grande Prairie: Grande Prairie Transit
-- Ashcroft & Clinton: BC Transit
-- Winnipeg: Winnipeg Transit
-- Saskatoon: Saskatoon Transit
-- Halifax: Halifax Transit
-- St. John's: Metrobus
-- Saint John: Saint John Transit
-- GO Transit (Greater Toronto): GO Transit
-- Brampton: Brampton Transit
-- Sherbrooke: Société de transport de Sherbrooke
-- Rimouski: Société des transports de Rimouski
-- Hamilton: Hamilton Street Railway
-- Waterloo Region: Grand River Transit
-- Barrie: Barrie Transit
-- Burlington: Burlington Transit
-- Durham Region: Durham Region Transit
-- York Region: York Region Transit (its timetable here ended on 19 December 2026, so it shows no times now)
-- Mississauga: MiWay
-- Greater Sudbury: Greater Sudbury Transit
-- Collines-de-l'Outaouais: Transcollines
-- Gatineau: Société de transport de l'Outaouais
-- Ottawa: OC Transpo
-- Toronto: TTC
+- [Red Deer](https://canadabus.org/city/red-deer): Red Deer Transit
+- [Lethbridge](https://canadabus.org/city/lethbridge): Lethbridge Transit
+- [Grande Prairie](https://canadabus.org/city/grande-prairie): Grande Prairie Transit
+- [Ashcroft & Clinton](https://canadabus.org/city/ashcroft-clinton): BC Transit
+- [Winnipeg](https://canadabus.org/city/winnipeg): Winnipeg Transit
+- [Saskatoon](https://canadabus.org/city/saskatoon): Saskatoon Transit
+- [Halifax](https://canadabus.org/city/halifax): Halifax Transit
+- [St. John's](https://canadabus.org/city/st-johns): Metrobus
+- [Saint John](https://canadabus.org/city/saint-john): Saint John Transit
+- [GO Transit (Greater Toronto)](https://canadabus.org/city/go-transit-greater-toronto): GO Transit
+- [Brampton](https://canadabus.org/city/brampton): Brampton Transit
+- [Sherbrooke](https://canadabus.org/city/sherbrooke): Société de transport de Sherbrooke
+- [Rimouski](https://canadabus.org/city/rimouski): Société des transports de Rimouski
+- [Hamilton](https://canadabus.org/city/hamilton): Hamilton Street Railway
+- [Waterloo Region](https://canadabus.org/city/waterloo-region): Grand River Transit
+- [Barrie](https://canadabus.org/city/barrie): Barrie Transit
+- [Burlington](https://canadabus.org/city/burlington): Burlington Transit
+- [Durham Region](https://canadabus.org/city/durham-region): Durham Region Transit
+- [York Region](https://canadabus.org/city/york-region): York Region Transit (its timetable here ended on 19 December 2026, so it shows no times now)
+- [Mississauga](https://canadabus.org/city/mississauga): MiWay
+- [Greater Sudbury](https://canadabus.org/city/greater-sudbury): Greater Sudbury Transit
+- [Collines-de-l'Outaouais](https://canadabus.org/city/collines-de-loutaouais): Transcollines
+- [Gatineau](https://canadabus.org/city/gatineau): Société de transport de l'Outaouais
+- [Ottawa](https://canadabus.org/city/ottawa): OC Transpo
+- [Toronto](https://canadabus.org/city/toronto): TTC
 
 ## Pages
 

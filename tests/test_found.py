@@ -1,5 +1,7 @@
 import json, os, re, unittest
 
+from test_next_stop import app
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WEB = os.path.join(ROOT, "web")
 
@@ -7,6 +9,10 @@ WEB = os.path.join(ROOT, "web")
 def read(name):
     with open(os.path.join(WEB, name), encoding="utf-8") as f:
         return f.read()
+
+
+def with_slugs(names):
+    return {(n, app.city_slug(n)) for n in names}
 
 
 class Found(unittest.TestCase):
@@ -20,15 +26,19 @@ class Found(unittest.TestCase):
 
     def test_llms_txt_lists_every_city_under_the_right_heading(self):
         parts = dict(re.findall(r"^## (.+?)\n(.*?)(?=^## |\Z)", read("llms.txt"), re.M | re.S))
-        names = lambda heading: set(re.findall(r"^- ([^:\n]+):", parts[heading], re.M))
-        self.assertEqual(names("Cities with live times"), self.live)
-        self.assertEqual(names("Cities with timetables only"), self.timetable)
+        links = lambda heading: set(re.findall(r"^- \[(.+?)\]\(https://canadabus\.org/city/([^)]+)\): ", parts[heading], re.M))
+        self.assertEqual(links("Cities with live times"), with_slugs(self.live))
+        self.assertEqual(links("Cities with timetables only"), with_slugs(self.timetable))
 
     def test_about_page_lists_every_city_under_the_right_heading(self):
         for list_id, want in (("live-cities", self.live), ("timetable-cities", self.timetable)):
             block = re.search(rf'<ul id="{list_id}">(.*?)</ul>', read("about.html"), re.S)[1]
-            got = {n.strip() for li in re.findall(r"<li><b>.*?</b>(.*?)</li>", block) for n in li.replace("&amp;", "&").rstrip(".").split(",")}
-            self.assertEqual(got, want)
+            got = {(name.replace("&amp;", "&"), slug) for slug, name in re.findall(r'<a href="city/([^"]+)">(.*?)</a>', block)}
+            self.assertEqual(got, with_slugs(want))
+
+    def test_sitemap_has_every_city_page(self):
+        got = re.findall(r"<loc>https://canadabus\.org/city/([^<]+)</loc>", read("sitemap.xml"))
+        self.assertEqual(sorted(got), sorted(slug for _, slug in with_slugs(self.live | self.timetable)))
 
     def test_no_ads_tag(self):
         self.assertFalse(os.path.exists(os.path.join(WEB, "ads.txt")))

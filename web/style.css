@@ -202,6 +202,9 @@ details li { margin: 0 0 4px; }
 .policy { line-height: 1.55; max-width: 40rem; }
 .policy h2 { font-size: 1.05rem; margin: 22px 0 6px; scroll-margin-top: 72px; }
 .policy a { color: var(--accent); }
+.policy h1 { font-size: 1.6rem; line-height: 1.2; margin: 8px 0 12px; }
+.policy .open-app { display: inline-block; background: var(--accent); color: var(--accent-text); font-weight: 600; text-decoration: none;
+  border-radius: 12px; padding: 12px 18px; min-height: 48px; }
 footer select { font: inherit; min-height: 44px; padding: 6px 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
 #wx { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; font-size: .95rem; color: var(--text); font-variant-numeric: tabular-nums;
   border: 0; background: none; padding: 0 6px; border-radius: 10px; }
