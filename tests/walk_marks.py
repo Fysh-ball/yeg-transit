@@ -43,15 +43,78 @@ def answer(r):
               else {"cities": ["yeg"], "info": {}} if "/cities" in path else {"extra": 0, "why": ""} if "/weather" in path else {"rows": [], "to": now})
 
 
-def walk(b, name, width, look, theme):
+def visit(b, name, width, look, theme, stops):
     ctx = b.new_context(viewport={"width": width, "height": 844}, device_scale_factor=2, is_mobile=True, has_touch=True, service_workers="block",
                         geolocation={"latitude": HERE["lat"], "longitude": HERE["lon"]}, permissions=["geolocation"])
-    seed = json.dumps([{k: SAVED[k] for k in ("id", "code", "name", "lat", "lon")}])
+    seed = json.dumps([{k: s[k] for k in ("id", "code", "name", "lat", "lon", "group") if k in s} for s in stops])
     ctx.add_init_script(f"if (!localStorage.getItem('yeg.stops')) localStorage.setItem('yeg.stops', {json.dumps(seed)}); localStorage.setItem('yeg.look', '{look}'); localStorage.setItem('yeg.theme', '{theme}')")
     ctx.route(PAGE + "/**", answer)
     page = ctx.new_page()
     page.set_default_timeout(15000)
     page.on("pageerror", lambda e: check(f"{name}: no script error", False, str(e)))
+    return ctx, page
+
+
+def walk_tabs(b):
+    """Undo after adding several: the tab, its cards and the automatic tab choice are as they were."""
+    home, work = {**SAVED, "group": "Home"}, {**NEAR[6], "group": "Work"}
+
+    def start():
+        ctx, page = visit(b, "tabs", 390, "material", "light", [home, work])
+        page.goto(PAGE)
+        page.locator('#groups [data-group="Home"][aria-pressed="true"]').wait_for()  # the closest stop's tab opens by itself
+        return ctx, page
+
+    def add_two(page):
+        page.locator("#add-btn").tap()
+        page.locator("#near").tap()
+        for n in (4, 5):
+            page.locator("#near-map .pin-tap").nth(n - 1).tap()
+        page.locator("#marks-add").tap()
+        page.locator("#undo button").wait_for()
+
+    def undo(page):
+        page.locator("#undo button").tap()
+        page.wait_for_timeout(300)
+
+    def come_back_near_work(page):  # the phone wakes beside the Work stop
+        page.evaluate("""([latitude, longitude]) => { navigator.geolocation.getCurrentPosition = (ok) => ok({ coords: { latitude, longitude } });
+            document.dispatchEvent(new Event('visibilitychange')); }""", [work["lat"], work["lon"]])
+        page.wait_for_timeout(300)
+
+    shown = lambda page: page.evaluate("[document.querySelector('#groups [aria-pressed=\"true\"]').textContent, ...[...document.querySelectorAll('#stops > .stop')].filter(e => !e.hidden).map(e => e.dataset.id)]")
+
+    ctx, page = start()
+    page.locator('#groups [data-group="Work"]').tap()
+    add_two(page)
+    check("tabs: adding several shows them on the All tab", shown(page)[0] == "All" and len(shown(page)) == 5, shown(page))
+    undo(page)
+    check("tabs: Undo goes back to the tapped tab and its cards", shown(page) == ["Work", work["id"]], shown(page))
+    ctx.close()
+
+    ctx, page = start()
+    add_two(page)
+    undo(page)
+    check("tabs: Undo goes back to the tab that opened by itself", shown(page) == ["Home", home["id"]], shown(page))
+    come_back_near_work(page)
+    check("tabs: after Undo the closest stop's tab opens by itself again", shown(page) == ["Work", work["id"]], shown(page))
+    ctx.close()
+
+    ctx, page = start()
+    page.locator('#groups [data-group="Home"]').tap()
+    add_two(page)
+    undo(page)
+    come_back_near_work(page)
+    check("tabs: a tab tapped before adding still holds after Undo", shown(page) == ["Home", home["id"]], shown(page))
+    add_two(page)
+    page.locator('#groups [data-group="Work"]').tap()
+    undo(page)
+    check("tabs: a tab tapped before Undo stays", shown(page) == ["Work", work["id"]], shown(page))
+    ctx.close()
+
+
+def walk(b, name, width, look, theme):
+    ctx, page = visit(b, name, width, look, theme, [SAVED])
     taps = 0
 
     def tap(target):
@@ -178,17 +241,19 @@ srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet,
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 
 
-def run(case):
+def run(name, walk_it, *how):
     with sync_playwright() as p:
         b = p.chromium.launch()
         try:
-            walk(b, *case)
+            walk_it(b, *how)
         except Exception as e:  # say which walk broke and let the others finish
-            check(f"{case[0]}: the walk reaches its end", False, e)
+            check(f"{name}: the walk reaches its end", False, e)
         b.close()
 
 
 with concurrent.futures.ThreadPoolExecutor(2) as pool:  # two browsers at a time: about a minute, and light on the PC
-    list(pool.map(run, (("light", 390, "material", "light"), ("dark", 360, "material", "dark"), ("glass", 360, "glass", "light"), ("glass-dark", 390, "glass", "dark"))))
+    for look in (("light", 390, "material", "light"), ("dark", 360, "material", "dark"), ("glass", 360, "glass", "light"), ("glass-dark", 390, "glass", "dark")):
+        pool.submit(run, look[0], walk, *look)
+    pool.submit(run, "tabs", walk_tabs)
 print("FAIL" if fail else "PASS")
 sys.exit(1 if fail else 0)

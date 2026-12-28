@@ -714,9 +714,13 @@ function addStops(list) {
   stops.push(...fresh); save();
   setAdd(false);
   if (fresh.length > 1) { // several go straight to the board, on the All tab: they have no group yet
-    group = null; groupPicked = Date.now();
+    const tab = group, picked = groupPicked, added = Date.now();
+    group = null; groupPicked = added;
     showTips();
-    showUndo(`Added ${fresh.length} stops`, () => { stops = stops.filter((s) => !fresh.some((x) => x.id === s.id)); save(); renderAll(); });
+    showUndo(`Added ${fresh.length} stops`, () => {
+      if (groupPicked === added) { group = tab; groupPicked = picked; } // no tab tapped since: back to the one before
+      stops = stops.filter((s) => !fresh.some((x) => x.id === s.id)); save(); renderAll();
+    });
   }
   renderAll();
   for (const s of fresh) refreshTimetable(s).catch((err) => console.warn("timetable:", err.message));
