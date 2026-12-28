@@ -28,7 +28,7 @@ beforeEach(() => {
     document: any, navigator: {}, location: new URL("https://canadabus.org/"), history: any, matchMedia: () => any,
     localStorage: { getItem: () => null, setItem() {}, removeItem() {} }, Date: FixedDate, URL, URLSearchParams, AbortController, console: { ...console, warn() {} },
     fetch: async (path) => (path.includes("/departures") ? Response.json(answer) : new Response("", { status: 503 })), requestAnimationFrame() {}, setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {},
-    addEventListener() {}, MutationObserver: any, innerWidth: 390, innerHeight: 844, scrollTo() {},
+    addEventListener() {}, MutationObserver: any, CSS: { escape: String }, innerWidth: 390, innerHeight: 844, scrollTo() {},
   });
   page.window = page;
   vm.runInContext(SOURCE, page);
@@ -91,4 +91,17 @@ test("only the Android app offers the leave alarm, and only with a walk time and
   assert.doesNotMatch(html({ walk: 5 }, [bus(12 * 60, { live: false })]), /alarm/);
   page.YegApp = { sync() {} };
   assert.doesNotMatch(html({ walk: 5 }, buses), /alarm|data-leave/);
+});
+
+test("three stops marked on the map are added in one go, a saved one is not added twice", () => {
+  const stop = (id) => ({ id, code: id, name: `Stop ${id}` });
+  const saved = () => vm.runInContext("stops.map((s) => s.id).join()", page);
+  vm.runInContext('stops = [{ id: "3", name: "Stop 3" }]; group = "Home"', page);
+  for (const id of ["1", "2", "3", "4", "5"]) page.toggleMark(stop(id));
+  page.toggleMark(stop("5"));
+  vm.runInContext("addStops([...marks.values()])", page);
+  assert.equal(saved(), "3,1,2,4");
+  assert.equal(vm.runInContext("marks.size + String(setupStop) + String(group)", page), "0nullnull");
+  page.addStops([stop("6")]);
+  assert.equal(vm.runInContext("setupStop", page), "6");
 });
