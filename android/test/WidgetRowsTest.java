@@ -77,7 +77,7 @@ public class WidgetRowsTest {
         check("then line, 24 hour", WidgetRows.thenText(one.then(one.later(0)), 2, H24), "then 14:08, 14:38");
         check("then line, 12 hour, one time", WidgetRows.thenText(one.then(one.later(0)), 1, H12), "then 2:08");
         check("then line, nothing later", WidgetRows.thenText(new ArrayList<>(), 2, H24), "");
-        check("parts", WidgetRows.join("Not live", "", "184 Street"), "Not live \u00b7 184 Street");
+        check("parts", WidgetRows.join("Catch next", "", "184 Street"), "Catch next \u00b7 184 Street");
 
         // One letter is 1 wide here.
         check("fit: the whole text", WidgetRows.fit(9, String::length, "123456789", "1234", "1"), "123456789");

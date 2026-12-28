@@ -293,19 +293,18 @@ public class BusWidget extends AppWidgetProvider {
         boolean beside = glass && wide, live = d.optBoolean("live");
         int timeSp = tiny ? 18 : low ? 20 : full ? (glass ? 30 : 32) : 28, labelSp = beside && !low ? 15 : tiny || low ? 10 : 13;
         String label = WidgetRows.label(d.optBoolean("walking")), time = WidgetRows.time(t.at, clock);
-        // Not live (timetable, or ETS's feed stalled): say so on the hero itself, as a small widget has no room for notes.
-        String off = live ? "" : "Not live", one = WidgetRows.thenText(then, 1, clock), two = WidgetRows.thenText(then, 2, clock);
+        String one = WidgetRows.thenText(then, 1, clock), two = WidgetRows.thenText(then, 2, clock);
         String stop = d.optString("stop"), where = here > 1 || !tall ? stop : "", why = here > 1 && !tall ? "Catch next" : "";
         int room = w - 2 * padX - badge;
         String tail = "";
         if (beside) {
             double left = room - 16 - width(c, label + " ", labelSp, true) - width(c, time, timeSp, true);
-            tail = WidgetRows.fit(left, x -> width(c, " \u00b7 " + x, labelSp, false), WidgetRows.join(off, two), WidgetRows.join(off, one), off);
+            tail = WidgetRows.fit(left, x -> width(c, " \u00b7 " + x, labelSp, false), two, one, "");
         }
         v.setTextViewText(R.id.big, timeText(label, time, tail, (float) labelSp / timeSp, !beside));
         v.setInt(R.id.big, "setMaxLines", beside ? 1 : 2);
         v.setTextViewTextSize(R.id.big, TypedValue.COMPLEX_UNIT_SP, timeSp);
-        if (!live && !wide) v.setTextColor(R.id.big, fg & 0xB3FFFFFF); // no room for the words: faded, as on the rows
+        if (!live) v.setTextColor(R.id.big, fg & 0xB3FFFFFF); // faded = scheduled, not live, as on the rows
 
         String head = head(d);
         v.setTextViewText(R.id.dest, head);
@@ -319,8 +318,8 @@ public class BusWidget extends AppWidgetProvider {
             int lines = h >= 70 ? 2 : 1;
             v.setInt(R.id.then, "setMaxLines", lines);
             double left = (room - 20 - Math.max(width(c, time, timeSp, true), width(c, label, labelSp, true))) * (lines > 1 ? 1.7 : 1); // a wrapped line ends early
-            v.setTextViewText(R.id.then, WidgetRows.fit(left, x -> width(c, x, 12, false), WidgetRows.join(off, why, where, two),
-                WidgetRows.join(off, why, where, one), WidgetRows.join(off, where, one), WidgetRows.join(off, where)));
+            v.setTextViewText(R.id.then, WidgetRows.fit(left, x -> width(c, x, 12, false), WidgetRows.join(why, where, two),
+                WidgetRows.join(why, where, one), WidgetRows.join(where, one), where));
         }
         // Across stops the lead is the bus to leave for first, not the app's first card: say why it's on top (2026-10-27).
         String from = group.isEmpty() ? here + " stops" : group;
