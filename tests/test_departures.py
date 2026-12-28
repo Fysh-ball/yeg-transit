@@ -70,7 +70,7 @@ class Departures(unittest.TestCase):
         with mock.patch.dict(app.HELD_LOGGED, {}, clear=True), contextlib.redirect_stderr(err):
             run((53.471, -113.5091))  # about 10 km out, ETS says now
             run((53.471, -113.5091))
-        lines = err.getvalue().splitlines()
+        lines = [l for l in err.getvalue().splitlines() if l.startswith("held:")]  # Python may print its own warnings here
         self.assertEqual(len(lines), 1)
         self.assertIn("held: stop 1797 trip t route 201", lines[0])
         self.assertIn("bus at 53.47100,-113.50910", lines[0])

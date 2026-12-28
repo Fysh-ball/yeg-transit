@@ -1,0 +1,90 @@
+# Canada Bus
+
+> Free website and Android app that shows when the next bus or train leaves your stop. It covers 61 transit areas in Canada: 36 with live times and 25 with timetables only. No account and no ads.
+
+Made by Little Lantern Labs. Independent: not an official app of any transit agency.
+
+- Save your stops once and they open first, with the minutes to the next departures.
+- Find a stop by its number, by an address or place, or with "Near me".
+- Set your walking time and it says when to leave.
+- Without a signal it shows the timetable saved on the phone.
+- The Android app has a home-screen widget. On iPhone, add the website to the home screen.
+
+## Cities with live times
+
+- Edmonton: Edmonton Transit Service (ETS)
+- Calgary: Calgary Transit
+- Cowichan Valley: BC Transit
+- Port Alberni: BC Transit
+- Campbell River: BC Transit
+- Fraser Valley (Chilliwack): BC Transit
+- Vernon & Shuswap: BC Transit
+- South Okanagan (Penticton): BC Transit
+- Creston Valley: BC Transit
+- Mount Waddington: BC Transit
+- Sunshine Coast: BC Transit
+- West Kootenay (Nelson): BC Transit
+- East Kootenay (Cranbrook): BC Transit
+- Prince George: BC Transit
+- Prince Rupert: BC Transit
+- Terrace & Kitimat: BC Transit
+- Dawson Creek: BC Transit
+- Fort St. John: BC Transit
+- Powell River: BC Transit
+- Smithers: BC Transit
+- Quesnel: BC Transit
+- Williams Lake: BC Transit
+- 100 Mile House: BC Transit
+- Clearwater: BC Transit
+- Revelstoke: BC Transit
+- Merritt: BC Transit
+- Salt Spring Island: BC Transit
+- Nanaimo: BC Transit
+- Squamish: BC Transit
+- Whistler: BC Transit
+- Comox Valley: BC Transit
+- Kamloops: BC Transit
+- Kelowna: BC Transit
+- Victoria: BC Transit
+- Pemberton: BC Transit
+- West Coast (Tofino): BC Transit
+
+## Cities with timetables only
+
+Canada Bus shows scheduled times here, not live ones. The agency may publish live times elsewhere.
+
+- Red Deer: Red Deer Transit
+- Lethbridge: Lethbridge Transit
+- Grande Prairie: Grande Prairie Transit
+- Ashcroft & Clinton: BC Transit
+- Winnipeg: Winnipeg Transit
+- Saskatoon: Saskatoon Transit
+- Halifax: Halifax Transit
+- St. John's: Metrobus
+- Saint John: Saint John Transit
+- GO Transit (Greater Toronto): GO Transit
+- Brampton: Brampton Transit
+- Sherbrooke: Société de transport de Sherbrooke
+- Rimouski: Société des transports de Rimouski
+- Hamilton: Hamilton Street Railway
+- Waterloo Region: Grand River Transit
+- Barrie: Barrie Transit
+- Burlington: Burlington Transit
+- Durham Region: Durham Region Transit
+- York Region: York Region Transit (its timetable here ended on 19 December 2026, so it shows no times now)
+- Mississauga: MiWay
+- Greater Sudbury: Greater Sudbury Transit
+- Collines-de-l'Outaouais: Transcollines
+- Gatineau: Société de transport de l'Outaouais
+- Ottawa: OC Transpo
+- Toronto: TTC
+
+## Pages
+
+- [Canada Bus](https://canadabus.org/): the app, opens in any browser
+- [How to use it](https://canadabus.org/guide.html)
+- [About, cities and data sources](https://canadabus.org/about.html)
+- [Privacy](https://canadabus.org/privacy.html)
+- [Android app](https://canadabus.org/app/canada-bus.apk)
+
+Contact: support@canadabus.org

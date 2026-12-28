@@ -200,7 +200,7 @@ details li { margin: 0 0 4px; }
 [data-look="material"] #intro { background: var(--s3); border: 0; border-radius: 28px; padding: 20px 22px; margin-bottom: 8px; } /* a tonal card, like Settings */
 [data-look="material"] #intro h2 { margin-bottom: 10px; }
 .policy { line-height: 1.55; max-width: 40rem; }
-.policy h2 { font-size: 1.05rem; margin: 22px 0 6px; }
+.policy h2 { font-size: 1.05rem; margin: 22px 0 6px; scroll-margin-top: 72px; }
 .policy a { color: var(--accent); }
 footer select { font: inherit; min-height: 44px; padding: 6px 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
 #wx { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; font-size: .95rem; color: var(--text); font-variant-numeric: tabular-nums;

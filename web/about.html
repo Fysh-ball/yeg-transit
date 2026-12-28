@@ -3,23 +3,44 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>About Canada Bus - free bus arrival times</title>
-<meta name="description" content="Canada Bus is a free, independent app for Edmonton Transit Service bus and LRT arrival times. Who makes it, where the data comes from, and how to get in touch.">
+<title>About Canada Bus: cities, live times and data sources</title>
+<meta name="description" content="Canada Bus is a free, independent bus times app for Edmonton (ETS), Calgary, B.C. towns and more. Which cities have live times, where the data comes from, and contact.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <script>try { const t = localStorage.getItem("yeg.theme"); if (t) document.documentElement.dataset.theme = t; } catch {}</script>
-<link rel="stylesheet" href="style.css?v=143">
+<link rel="stylesheet" href="style.css?v=144">
 </head>
 <body>
 <header>
   <a class="brand" href="./"><img src="icon.svg" alt=""><h1>About Canada Bus</h1></a>
 </header>
 <main class="policy">
-  <p>Canada Bus is a free app that shows when your next Edmonton bus or LRT train arrives. Open it and the stops you use are already there.</p>
+  <p>Canada Bus is a free app that shows when your next bus or train arrives, in Edmonton, Calgary and other Canadian cities. Open it and the stops you use are already there.</p>
 
   <h2>Why it exists</h2>
   <p>Most transit apps open on a city map and make you search every time. Canada Bus keeps your stops on the first screen and counts down to your buses.</p>
   <p>No data? It shows the timetable it saved, with a one-tap text to ETS's 31100. Stop closed? It points you to the replacement.</p>
   <p>Inspired by <a href="https://transit-tracker.eastsideurbanism.org/" target="_blank" rel="noopener">Transit Tracker</a> from Eastside Urbanism, which <a href="https://edmontontransitriders.org/transittracker/" target="_blank" rel="noopener">Edmonton Transit Riders</a> builds for riders here.</p>
+
+  <h2 id="cities">Cities</h2>
+  <p>Live times:</p>
+  <ul id="live-cities">
+    <li><b>Alberta:</b> Edmonton, Calgary.</li>
+    <li><b>Vancouver Island:</b> Victoria, Nanaimo, Cowichan Valley, Comox Valley, Campbell River, Port Alberni, West Coast (Tofino), Mount Waddington.</li>
+    <li><b>B.C. coast:</b> Salt Spring Island, Sunshine Coast, Powell River, Prince Rupert.</li>
+    <li><b>Southern B.C.:</b> Fraser Valley (Chilliwack), Squamish, Whistler, Pemberton, Kelowna, Kamloops, Vernon &amp; Shuswap, South Okanagan (Penticton), Merritt, Revelstoke.</li>
+    <li><b>Kootenays:</b> West Kootenay (Nelson), East Kootenay (Cranbrook), Creston Valley.</li>
+    <li><b>Northern and central B.C.:</b> Prince George, Terrace &amp; Kitimat, Dawson Creek, Fort St. John, Smithers, Quesnel, Williams Lake, 100 Mile House, Clearwater.</li>
+  </ul>
+  <p>Timetables only, no live times here:</p>
+  <ul id="timetable-cities">
+    <li><b>Alberta and B.C.:</b> Red Deer, Lethbridge, Grande Prairie, Ashcroft &amp; Clinton.</li>
+    <li><b>Prairies:</b> Winnipeg, Saskatoon.</li>
+    <li><b>Toronto area:</b> Toronto, GO Transit (Greater Toronto), Mississauga, Brampton, York Region, Durham Region, Burlington.</li>
+    <li><b>Rest of Ontario:</b> Ottawa, Hamilton, Waterloo Region, Barrie, Greater Sudbury.</li>
+    <li><b>Quebec:</b> Gatineau, Collines-de-l'Outaouais, Sherbrooke, Rimouski.</li>
+    <li><b>Atlantic:</b> Halifax, St. John's, Saint John.</li>
+  </ul>
+  <p>York Region's timetable here ended on 19 December 2026, so it shows no times now.</p>
 
   <h2 id="data">Where the times come from</h2>
   <p>The City of Edmonton's open data: the ETS schedule (GTFS) and its live feeds, read every 10 seconds.</p>
