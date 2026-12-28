@@ -650,12 +650,13 @@ function stopItems(list, from, numbered = false) {
     const saved = stops.some((x) => x.id === s.id);
     const add = { id: s.id, code: s.code, name: s.name, lat: s.lat, lon: s.lon, ...(walk && walk <= 60 ? { walk } : {}) };
     return `<li data-n="${i + 1}">${numbered ? `<span class="num">${i + 1}</span>` : ""}<span class="grow">${esc(s.name)}<span class="sub">${sub}</span></span>
-     <button ${saved ? "disabled" : ""} data-add='${esc(JSON.stringify(add))}'>${saved ? "Saved" : "Add"}</button></li>`;
+     <button aria-live="off" ${saved ? "disabled" : ""} data-add='${esc(JSON.stringify(add))}'>${saved ? "Saved" : "Add"}</button></li>`;
   }).join("");
 }
 function showResults(list, from, title) {
   $("#results").innerHTML = (title ? `<li class="group">${esc(title)}</li>` : "") +
     (list.length ? stopItems(list, from) : "<li>No stops found. Check the number on the stop sign.</li>");
+  paintMarks();
 }
 function showMixed(list, places, q = "") {
   const p = places.map((x) => `<li class="pick" data-place='${esc(JSON.stringify(x))}' role="button" tabindex="0">
@@ -664,6 +665,7 @@ function showMixed(list, places, q = "") {
   const more = /^\d+[a-z]?$/i.test(q) ? `<li class="note-row">House number? Keep typing the street, like ${esc(q)} 103 St.</li>` : "";
   $("#results").innerHTML = (list.length ? `<li class="group">Stops</li>` + stopItems(list.slice(0, 8), here) : "") +
     (p ? `<li class="group">${more ? "Nearest addresses with this number" : "Places: tap one for stops around it"}</li>` + p : "") + more || "<li>Nothing found yet. Try a street, a place, or the stop number.</li>";
+  paintMarks();
 }
 
 // Suggestions as you type: stop names and numbers from GTFS, places from OpenStreetMap.
@@ -685,6 +687,46 @@ async function suggest(q) {
     if (n === seq && more.length) showMixed(list, [...local, ...more].slice(0, 8), q);
   } catch (err) { if (n === seq) $("#results").innerHTML = `<li>Search needs a connection (${esc(err.message)}).</li>`; }
 }
+// Stops marked to be added together, by id. They stay while you search somewhere else, until they're added or the panel closes.
+const marks = new Map();
+let pins = []; // [stop, the pin's button] on the map under the search box
+function toggleMark(s) {
+  const on = !marks.delete(s.id);
+  if (on) marks.set(s.id, s);
+  paintMarks(`${on ? "" : "Unmarked "}#${s.code} ${s.name}`);
+}
+function paintMarks(note = "") {
+  for (const b of $("#results").querySelectorAll("button[data-add]:not(:disabled)")) {
+    const on = marks.has(JSON.parse(b.dataset.add).id);
+    b.textContent = on ? "Marked" : marks.size ? "Mark" : "Add"; // with marks waiting, a one-tap Add would drop them
+    b.closest("li").classList.toggle("marked", on);
+  }
+  for (const [s, b] of pins) b.setAttribute("aria-pressed", String(marks.has(s.id)));
+  $("#marks").hidden = !marks.size && !note;
+  $("#marks b").textContent = marks.size ? `${marks.size} marked` : "None marked";
+  $("#marks .sub").textContent = note;
+  $("#marks-add").hidden = !marks.size;
+  $("#marks-add").textContent = `Add ${marks.size} stop${marks.size === 1 ? "" : "s"}`;
+}
+function addStops(list) {
+  const fresh = list.filter((s) => !stops.some((x) => x.id === s.id));
+  if (fresh.length === 1) { setupStop = fresh[0].id; wiz = 0; setEdit(setupStop); } // a stop added alone asks its questions (owner, 2026-11-05)
+  stops.push(...fresh); save();
+  setAdd(false);
+  if (fresh.length > 1) { // several go straight to the board, on the All tab: they have no group yet
+    const tab = group, picked = groupPicked, added = Date.now();
+    group = null; groupPicked = added;
+    showTips();
+    showUndo(`Added ${fresh.length} stops`, () => {
+      if (groupPicked === added) { group = tab; groupPicked = picked; } // no tab tapped since: back to the one before
+      stops = stops.filter((s) => !fresh.some((x) => x.id === s.id)); save(); renderAll();
+    });
+  }
+  renderAll();
+  for (const s of fresh) refreshTimetable(s).catch((err) => console.warn("timetable:", err.message));
+}
+$("#marks-add").onclick = () => addStops([...marks.values()]);
+
 // Stops around you or an address: a map with numbered pins over the same numbered list.
 const PINS = 8;
 let nearMap = null;
@@ -696,7 +738,9 @@ async function nearby(from, title, you = false) {
   catch (err) { $("#results").innerHTML = `<li>Needs a connection (${esc(err.message)}).</li>`; return; }
   if (!list.length) return showResults([], from, title);
   list = list.slice(0, PINS);
-  $("#results").innerHTML = `<li class="group">${esc(title)}</li><li class="near-map"><div id="near-map"></div></li>` + stopItems(list, from, true);
+  $("#results").innerHTML = `<li class="group">${esc(title)}</li><li class="near-map"><div id="near-map"></div><span class="sub">Tap every stop you want, then add them together.</span></li>` + stopItems(list, from, true);
+  pins = [];
+  paintMarks();
   try { await loadLeaflet(); } catch (e) { $(".near-map").textContent = `Map unavailable: ${e.message}`; return; }
   if (!$("#near-map")) return; // the list changed while the map library loaded
   if (nearMap) nearMap.remove();
@@ -704,20 +748,32 @@ async function nearby(from, title, you = false) {
   baseMap(nearMap);
   L.circleMarker([from.lat, from.lon], { radius: 8, color: "#fff", weight: 3, fillColor: you ? "#17694a" : "#d93025", fillOpacity: 1 })
     .bindTooltip(you ? "You" : esc(from.name || "Here")).addTo(nearMap);
-  // Tap a pin: a card naming the stop, with Add (pins sit close together, so no add on the first tap).
-  const items = $("#results").querySelectorAll("li[data-n]");
-  list.forEach((s, i) => L.marker([s.lat, s.lon], { icon: L.divIcon({ className: "", iconSize: [30, 30], html: `<span class="stop-pin">${i + 1}</span>` }) })
-    .bindPopup(`<div class="pin-card"><b>${i + 1}. ${esc(s.name)}</b>${items[i].querySelector(".sub").outerHTML}${items[i].querySelector("button").outerHTML}</div>`,
-      { closeButton: false, minWidth: 200 })
-    .addTo(nearMap));
   nearMap.fitBounds(L.latLngBounds([[from.lat, from.lon], ...list.map((s) => [s.lat, s.lon])]).pad(0.15), { maxZoom: 18 });
+  // Pins sit close together and their 44 px targets overlap, so a tap goes to the pin whose middle is nearest.
+  const rows = $("#results").querySelectorAll("li[data-n] button");
+  const tapped = (e, s) => {
+    if (e.originalEvent.detail) { // 0 is a key press on the pin itself
+      const at = nearMap.mouseEventToLatLng(e.originalEvent), far = (x) => metres(x, { lat: at.lat, lon: at.lng });
+      s = list.reduce((a, x) => (far(x) < far(a) ? x : a), s);
+    }
+    if (stops.some((x) => x.id === s.id)) paintMarks(`#${s.code} ${s.name} is already on your list`);
+    else toggleMark(JSON.parse(rows[list.indexOf(s)].dataset.add));
+  };
+  pins = list.map((s, i) => {
+    const saved = stops.some((x) => x.id === s.id);
+    const pin = L.marker([s.lat, s.lon], { keyboard: false, icon: L.divIcon({ className: "", iconSize: [44, 44], // keyboard: the button inside takes focus
+      html: `<button class="pin-tap${saved ? " saved" : ""}" type="button" aria-label="${esc(`${i + 1}. ${s.name}, stop ${s.code}${saved ? ", already on your list" : ""}`)}"><span class="stop-pin">${i + 1}</span></button>` }) })
+      .on("click", (e) => tapped(e, s)).on("dblclick", L.DomEvent.stop).addTo(nearMap); // two quick taps on pins don't zoom
+    return [s, pin.getElement().firstChild];
+  }).filter(([s]) => !stops.some((x) => x.id === s.id));
+  paintMarks();
 }
 
 function setAdd(open, focus = true) {
   $("#add").hidden = !open;
   $("#add-btn").setAttribute("aria-expanded", String(open));
   $("#add-btn").textContent = open ? "Close" : "+ Add stop";
-  if (open) { if (focus) $("#q").focus(); } else { $("#results").innerHTML = ""; $("#q").value = ""; $("#q").placeholder = "Address, place or stop #"; $("#q").inputMode = "search"; }
+  if (open) { if (focus) $("#q").focus(); } else { marks.clear(); paintMarks(); $("#results").innerHTML = ""; $("#q").value = ""; $("#q").placeholder = "Address, place or stop #"; $("#q").inputMode = "search"; }
 }
 
 $("#add-btn").onclick = () => setAdd($("#add").hidden);
@@ -774,12 +830,11 @@ document.addEventListener("click", (e) => {
   const add = e.target.closest("[data-add]");
   if (add) {
     const s = JSON.parse(add.dataset.add);
-    if (!stops.some((x) => x.id === s.id)) { setupStop = s.id; wiz = 0; setEdit(s.id); } // every new stop asks the same questions (owner, 2026-11-05)
-    if (!stops.some((x) => x.id === s.id)) { stops.push(s); save(); }
-    if (add.closest("#map-sheet")) closeMap(); // added from the bus map: show it on the board
-    setAdd(false);
-    renderAll();
-    refreshTimetable(s).catch((err) => console.warn("timetable:", err.message));
+    if (marks.size && add.closest("#results")) toggleMark(s);
+    else {
+      if (add.closest("#map-sheet")) closeMap(); // added from the bus map: show it on the board
+      addStops([s]);
+    }
   }
   const gone = e.target.closest("[data-near-stop]");
   if (gone) { const s = stops.find((x) => x.id === gone.dataset.nearStop); setAdd(true, false); nearby(s, `Closest to ${s.name}`); }
@@ -830,13 +885,10 @@ document.addEventListener("click", (e) => {
   if (rm) {
     const i = stops.findIndex((x) => x.id === rm.dataset.remove), gone = stops[i];
     stops.splice(i, 1); save(); renderAll();
-    $("#undo span").textContent = `Removed ${gone.name}`;
-    $("#undo").hidden = false;
-    clearTimeout(undoTimer); undoTimer = setTimeout(() => { $("#undo").hidden = true; }, 8000);
-    $("#undo button").onclick = () => { stops.splice(Math.min(i, stops.length), 0, gone); save(); renderAll(); $("#undo").hidden = true;
+    showUndo(`Removed ${gone.name}`, () => { stops.splice(Math.min(i, stops.length), 0, gone); save(); renderAll();
       const main = $("#stops"), el = main.querySelector(`[data-id="${CSS.escape(gone.id)}"]`); // renderAll adds it last
       main.insertBefore(el, main.children[i]);
-    };
+    });
   }
   const step = e.target.closest("[data-wiz],[data-walk],[data-wiz-group],[data-wiz-add]");
   if (step) {
@@ -892,6 +944,12 @@ document.addEventListener("change", (e) => {
   s[k] = k === "walk" ? Math.min(60, Math.max(0, Math.round(Number(e.target.value) || 0))) : Number(e.target.value);
   save(); rerender(s.id);
 });
+function showUndo(text, back) {
+  $("#undo span").textContent = text;
+  $("#undo").hidden = false;
+  clearTimeout(undoTimer); undoTimer = setTimeout(() => { $("#undo").hidden = true; }, 8000);
+  $("#undo button").onclick = () => { $("#undo").hidden = true; back(); };
+}
 function rerender(id) {
   const s = stops.find((x) => x.id === id), el = $("#stops").querySelector(`[data-id="${CSS.escape(id)}"]`);
   if (s && el) renderStop(s, el);
@@ -1467,4 +1525,4 @@ window.addEventListener("pageshow", (e) => e.persisted && renderAll()); // back 
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { renderAll(); wake(); nearestGroup(); } });
 // The version this page runs, from its own script tag (bumped with every release), so you can tell an update arrived.
 $("#version").textContent = `Version ${(document.querySelector('script[src*="app.js"]')?.src.match(/v=(\d+)/) || [, "?"])[1]}`;
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=141").catch((e) => console.warn("sw:", e.message));
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=143").catch((e) => console.warn("sw:", e.message));
