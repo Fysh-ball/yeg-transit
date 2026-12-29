@@ -22,7 +22,7 @@ public class WidgetRowsTest {
         f.setTimeZone(TimeZone.getTimeZone("GMT-6"));
         return f;
     }
-    static final SimpleDateFormat H24 = clock("H:mm"), H12 = clock("h:mm");
+    static final WidgetRows.Clock H24 = new WidgetRows.Clock(clock("H:mm"), clock("H:mm"), NOON), H12 = new WidgetRows.Clock(clock("h:mm"), clock("h:mm a"), NOON);
 
     /** A bus to leave for this many minutes after noon. The name says it in the results. */
     static WidgetRows.Trip trip(String route, String stop, String id, int min) {
@@ -30,7 +30,7 @@ public class WidgetRowsTest {
     }
     static String show(List<WidgetRows.Trip> l) {
         List<String> out = new ArrayList<>();
-        for (WidgetRows.Trip t : l) out.add(t.line + "@" + t.stop + " " + WidgetRows.time(t.at, H24));
+        for (WidgetRows.Trip t : l) out.add(t.line + "@" + t.stop + " " + WidgetRows.time(t, H24));
         return String.join(", ", out);
     }
 
@@ -71,11 +71,11 @@ public class WidgetRowsTest {
 
         check("walk: words", WidgetRows.label(true), "Leave at");
         check("no walk: words", WidgetRows.label(false), "Bus at");
-        check("24 hour", WidgetRows.time(NOON + 95 * 60, H24), "13:35");
-        check("12 hour", WidgetRows.time(NOON + 95 * 60, H12), "1:35");
-        check("seconds never round up", WidgetRows.time(NOON + 95 * 60 + 59, H24), "13:35");
+        check("24 hour", WidgetRows.time(trip("914", "A", "t1", 95), H24), "13:35");
+        check("12 hour", WidgetRows.time(trip("914", "A", "t1", 35), H12), "12:35");
+        check("seconds never round up", WidgetRows.time(new WidgetRows.Trip(0, NOON + 95 * 60 + 59, "914", "A", "t1", 0), H24), "13:35");
         check("then line, 24 hour", WidgetRows.thenText(one.then(one.later(0)), 2, H24), "then 14:08, 14:38");
-        check("then line, 12 hour, one time", WidgetRows.thenText(one.then(one.later(0)), 1, H12), "then 2:08");
+        check("then line, 12 hour, one time", WidgetRows.thenText(one.then(one.later(0)), 1, H12).replace('\u00a0', ' '), "then 2:08 PM");
         check("then line, nothing later", WidgetRows.thenText(new ArrayList<>(), 2, H24), "");
         check("parts", WidgetRows.join("Catch next", "", "184 Street"), "Catch next \u00b7 184 Street");
 

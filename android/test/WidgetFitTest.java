@@ -1,0 +1,71 @@
+package site.fysh.bus;
+
+import java.text.SimpleDateFormat;
+import java.util.Arrays;
+import java.util.Locale;
+import java.util.TimeZone;
+
+/** Not part of the APK. Run: android/test/run.sh. A departure time is never cut off, and past an hour it says AM or PM. */
+public class WidgetFitTest {
+    static int bad = 0;
+    static void check(String what, Object got, String want) {
+        boolean ok = String.valueOf(got).equals(want);
+        System.out.println((ok ? "ok   " : "FAIL ") + what + ": " + got);
+        if (!ok) { bad++; System.out.println("     wanted: " + want); }
+    }
+
+    static final long NOW = 1798503000L; // 2026-12-28 18:10 at UTC-6
+    static SimpleDateFormat clock(String pattern) {
+        SimpleDateFormat f = new SimpleDateFormat(pattern, Locale.US);
+        f.setTimeZone(TimeZone.getTimeZone("GMT-6"));
+        return f;
+    }
+    static final WidgetRows.Clock H12 = new WidgetRows.Clock(clock("h:mm"), clock("h:mm a"), NOW),
+        H24 = new WidgetRows.Clock(clock("H:mm"), clock("H:mm"), NOW);
+
+    /** A trip to leave for this many minutes after 18:10, its time printed with plain spaces. */
+    static WidgetRows.Trip trip(int min) {
+        return new WidgetRows.Trip(NOW + min * 60, NOW + min * 60, "914", "A", "t" + min, 0);
+    }
+    static String time(int min, WidgetRows.Clock clock) {
+        return WidgetRows.time(trip(min), clock).replace('\u00a0', ' ');
+    }
+
+    /** Room for badge and text side by side, a badge and a text this wide: what they take after shrinking, and the text's share. */
+    static void fits(String what, double room, double badge, double least, double text, String share) {
+        double[] s = WidgetRows.shares(room, badge, least, text);
+        double takes = badge * s[0] + text * s[1];
+        check(what + ", takes no more than " + room, takes <= room + .01 ? "fits" : "cut, takes " + Math.round(takes * 10) / 10.0, "fits");
+        check(what + ", text share", String.format(Locale.US, "%.2f", s[1]), share);
+    }
+
+    public static void main(String[] a) {
+        // 6:10 PM, no connection: tomorrow's first bus is 12 h 5 min away.
+        check("12 hour, tomorrow's 6:15 bus seen at 6:10 PM", time(725, H12), "6:15 AM");
+        check("12 hour, a bus in 5 minutes", time(5, H12), "6:15");
+        check("12 hour, in exactly an hour", time(60, H12), "7:10");
+        check("12 hour, in 61 minutes", time(61, H12), "7:11 PM");
+        check("12 hour, 18 h 35 min on", time(1115, H12), "12:45 PM");
+        check("24 hour, tomorrow's first bus", time(725, H24), "6:15");
+        check("24 hour, in 61 minutes", time(61, H24), "19:11");
+        check("12 hour, then line", WidgetRows.thenText(Arrays.asList(trip(35), trip(65)), 2, H12).replace('\u00a0', ' '), "then 6:45, 7:15 PM");
+        // The phone's clock runs 10 minutes ahead of the server's: 55 minutes to go is within the hour, whatever time is printed.
+        check("the wait is by the phone's clock", WidgetRows.time(new WidgetRows.Trip(NOW + 3300, NOW + 3900, "914", "A", "x", 0), H12), "7:15");
+
+        // 110x50 has 86 dp for badge and text. Bold Roboto: a digit is .575 em, a colon .29, X .65, " PM" 1.77 (drawn at .6).
+        // Pills: 500X 45 dp, 914 36.4, ROCKTON (Hamilton) 74. At 18 sp 18:28 is 46.6 dp and 12:45 PM 65.7.
+        fits("110x50, 914 18:28", 86, 36.4, 27, 46.6, "1.00");
+        fits("110x50, 500X 18:28", 86, 45, 27, 46.6, "0.88");
+        fits("110x50, 500X 12:45 PM", 86, 45, 27, 65.7, "0.80");
+        fits("110x50, ROCKTON 18:28", 86, 74, 27, 46.6, "0.80");
+        fits("110x50, ROCKTON 12:45 PM", 86, 74, 27, 65.7, "0.80");
+        // A tall widget 110 wide has 74 dp, its badge is 44 and at 28 sp 12:45 PM is 102: both at their least, the text takes the rest.
+        fits("110x216, 914 12:45 PM", 74, 44, 26, 102, "0.47");
+
+        // "Catch next · 184 Street · then 6:45 PM" on lines of 12 letters, one letter 1 wide; a time never splits from its PM.
+        check("two lines", WidgetRows.lines("184 Street then 6:45\u00a0PM", 12, String::length), "2.0");
+        check("one line", WidgetRows.lines("then 6:45\u00a0PM", 12, String::length), "1.0");
+        check("wider than a line never fits", WidgetRows.lines("Streetcar 6:45\u00a0PM", 8, String::length), "Infinity");
+        System.exit(bad == 0 ? 0 : 1);
+    }
+}

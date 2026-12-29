@@ -142,6 +142,7 @@ public class BusWidget extends AppWidgetProvider {
         // over frozen minutes passed 5:29 p.m. times off as current at 2:30 a.m. (2026-10-24).
         java.text.DateFormat clock = new java.text.SimpleDateFormat(DateFormat.is24HourFormat(c) ? "H:mm" : "h:mm", java.util.Locale.getDefault());
         v.setTextViewText(R.id.clock, clock.format(new java.util.Date()));
+        WidgetRows.Clock times = new WidgetRows.Clock(clock, DateFormat.is24HourFormat(c) ? clock : DateFormat.getTimeFormat(c), System.currentTimeMillis() / 1000);
         v.removeAllViews(R.id.rows);
         v.setOnClickPendingIntent(R.id.root, PendingIntent.getActivity(c, 0,
             new Intent(c, MainActivity.class), PendingIntent.FLAG_IMMUTABLE));
@@ -274,7 +275,7 @@ public class BusWidget extends AppWidgetProvider {
             WidgetRows gp = new WidgetRows(gt);
             List<WidgetRows.Trip> list = new ArrayList<>(gp.routes(room / gh - 1));
             list.add(0, gp.hero);
-            for (WidgetRows.Trip t : list) below.add(row(c, gd.get(t.index), t, "", n > 1, w, glass, dark, fg, chip, chipText, clock));
+            for (WidgetRows.Trip t : list) below.add(row(c, gd.get(t.index), t, "", n > 1, w, glass, dark, fg, chip, chipText, times));
             room -= list.size() * gh;
         }
         // Still room: later trips get rows of their own. One route at two stops left 40% of the card empty (2026-12-28).
@@ -284,16 +285,16 @@ public class BusWidget extends AppWidgetProvider {
         WidgetRows.Trip last = null; // the hero route's last row says what comes after it, so the times read in order
         for (WidgetRows.Trip t : later) if (t.line.equals(plan.hero.line)) last = t;
 
-        hero(c, v, deps.get(plan.hero.index), plan.hero, last == null ? then : new ArrayList<>(), here, group, word, w, h, glass, fg, chip, chipText, clock);
+        hero(c, v, deps.get(plan.hero.index), plan.hero, last == null ? then : new ArrayList<>(), here, group, word, w, h, glass, fg, chip, chipText, times);
         for (WidgetRows.Trip t : rows)
-            v.addView(R.id.rows, row(c, deps.get(t.index), t, t == last ? WidgetRows.thenText(then, 2, clock) : "", here > 1, w, glass, dark, fg, chip, chipText, clock));
+            v.addView(R.id.rows, row(c, deps.get(t.index), t, t == last ? WidgetRows.thenText(then, 2, times) : "", here > 1, w, glass, dark, fg, chip, chipText, times));
         for (RemoteViews b : below) v.addView(R.id.rows, b);
         return v;
     }
 
     /** The next bus, big, with the wave that fills over its last 15 minutes (a still picture: widgets can't animate). */
     private static void hero(Context c, RemoteViews v, JSONObject d, WidgetRows.Trip t, List<WidgetRows.Trip> then, int here, String group, String word,
-                             int w, int h, boolean glass, int fg, int chip, int chipText, java.text.DateFormat clock) {
+                             int w, int h, boolean glass, int fg, int chip, int chipText, WidgetRows.Clock clock) {
         boolean tall = h >= 100, wide = w >= 200, tiny = !tall && w < 150, low = h < 66, full = tall && wide;
         float dp = c.getResources().getDisplayMetrics().density;
         int padX = tall ? (glass ? 12 : 14) : tiny ? 8 : 12, padY = tall ? padX : low ? 4 : 8;
@@ -301,9 +302,7 @@ public class BusWidget extends AppWidgetProvider {
         v.setViewVisibility(R.id.hero, View.VISIBLE);
         v.setViewVisibility(R.id.bar, tall && (wide || !glass) ? View.VISIBLE : View.GONE);
         float fill = Math.min(1f, Math.max(0.04f, 1 - (t.leave - System.currentTimeMillis() / 1000) / 900f));
-        int badge = tiny ? 36 : glass ? (full ? 76 : Math.min(52, h - 2 * padY)) : full ? 56 : Math.min(44, h - 2 * padY);
-        v.setImageViewBitmap(R.id.cookie, tiny ? badge(c, route(d), 0, 26, chip, chipText)
-            : glass ? ring(c, route(d), badge, fill, fg) : badge(c, route(d), 1, badge, chip, chipText));
+        double badge = tiny ? pill(route(d)) : glass ? (full ? 76 : Math.min(52, h - 2 * padY)) : full ? 56 : Math.min(44, h - 2 * padY);
         v.setContentDescription(R.id.cookie, "Route " + route(d));
         if (!glass) {
             v.setViewVisibility(R.id.wave, tall ? View.VISIBLE : View.GONE);
@@ -313,19 +312,29 @@ public class BusWidget extends AppWidgetProvider {
 
         // The label sits over the time where the width is short, beside it on the wide ring.
         boolean beside = glass && wide, live = d.optBoolean("live");
-        int timeSp = tiny ? 18 : low ? 20 : full ? (glass ? 30 : 32) : 28, labelSp = beside && !low ? 15 : tiny || low ? 10 : 13;
-        String label = WidgetRows.label(d.optBoolean("walking")), time = WidgetRows.time(t.at, clock);
+        double timeSp = tiny ? 18 : low ? 20 : full ? (glass ? 30 : 32) : 28, labelSp = beside && !low ? 15 : tiny || low ? 10 : 13;
+        String label = WidgetRows.label(d.optBoolean("walking")), time = WidgetRows.time(t, clock);
+        // The time is always whole: where it, its badge or its height don't fit, the text and the badge get smaller.
+        double fs = c.getResources().getConfiguration().fontScale, gap = glass && wide ? 16 : 8;
+        double[] share = WidgetRows.shares(w - 2 * padX - gap, badge, tiny ? PILL_LEAST : .6 * badge, beside
+            ? width(c, label + " ", labelSp, true) + timeWidth(c, time, timeSp, true) : Math.max(width(c, label, labelSp, true), timeWidth(c, time, timeSp, true)));
+        double high = h - 2 * padY - (glass ? 0 : tall ? 2 + 16 * fs : 2), text = Math.min(share[1], high / ((beside ? timeSp : timeSp + labelSp) * 1.17 * fs));
+        badge *= share[0];
+        timeSp *= text;
+        labelSp *= text;
+        v.setImageViewBitmap(R.id.cookie, tiny ? pill(c, route(d), badge, chip, chipText)
+            : glass ? ring(c, route(d), badge, fill, fg) : cookie(c, route(d), badge, chip, chipText));
         String one = WidgetRows.thenText(then, 1, clock), two = WidgetRows.thenText(then, 2, clock);
         String stop = d.optString("stop"), where = here > 1 || !tall ? stop : "", why = here > 1 && !tall ? "Catch next" : "";
-        int room = w - 2 * padX - badge;
+        double room = w - 2 * padX - badge, small = labelSp;
         String tail = "";
         if (beside) {
-            double left = room - 16 - width(c, label + " ", labelSp, true) - width(c, time, timeSp, true);
-            tail = WidgetRows.fit(left, x -> width(c, " \u00b7 " + x, labelSp, false), two, one, "");
+            double left = room - 16 - width(c, label + " ", labelSp, true) - timeWidth(c, time, timeSp, true);
+            tail = WidgetRows.fit(left, x -> width(c, " \u00b7 " + x, small, true), two, one, "");
         }
-        v.setTextViewText(R.id.big, timeText(label, time, tail, (float) labelSp / timeSp, !beside));
+        v.setTextViewText(R.id.big, timeText(label, time, tail, (float) (labelSp / timeSp), !beside));
         v.setInt(R.id.big, "setMaxLines", beside ? 1 : 2);
-        v.setTextViewTextSize(R.id.big, TypedValue.COMPLEX_UNIT_SP, timeSp);
+        v.setTextViewTextSize(R.id.big, TypedValue.COMPLEX_UNIT_SP, (float) timeSp);
         if (!live) v.setTextColor(R.id.big, fg & 0xB3FFFFFF); // faded = scheduled, not live, as on the rows
 
         String head = head(d);
@@ -339,8 +348,8 @@ public class BusWidget extends AppWidgetProvider {
         } else {
             int lines = h >= 70 ? 2 : 1;
             v.setInt(R.id.then, "setMaxLines", lines);
-            double left = (room - 20 - Math.max(width(c, time, timeSp, true), width(c, label, labelSp, true))) * (lines > 1 ? 1.7 : 1); // a wrapped line ends early
-            v.setTextViewText(R.id.then, WidgetRows.fit(left, x -> width(c, x, 12, false), WidgetRows.join(why, where, two),
+            double left = room - 20 - Math.max(timeWidth(c, time, timeSp, true), width(c, label, labelSp, true));
+            v.setTextViewText(R.id.then, WidgetRows.fit(lines, x -> WidgetRows.lines(x, left, y -> width(c, y, 12, false)), WidgetRows.join(why, where, two),
                 WidgetRows.join(why, where, one), WidgetRows.join(where, one), where));
         }
         // Across stops the lead is the bus to leave for first, not the app's first card: say why it's on top (2026-10-27).
@@ -409,56 +418,86 @@ public class BusWidget extends AppWidgetProvider {
     /** One bus under the hero; with its stop's name small underneath when the group has several stops. A narrow widget has the
      *  time over where it goes. then: the later times that have no row. */
     private static RemoteViews row(Context c, JSONObject r, WidgetRows.Trip t, String then, boolean stop, int w, boolean glass, boolean dark,
-                                   int fg, int chip, int chipText, java.text.DateFormat clock) {
+                                   int fg, int chip, int chipText, WidgetRows.Clock clock) {
         RemoteViews row = new RemoteViews(c.getPackageName(), glass ? R.layout.widget_row : R.layout.widget_row_m);
         if (!glass) row.setInt(R.id.row, "setBackgroundResource", dark ? R.drawable.widget_row_dark : R.drawable.widget_row_light);
-        row.setImageViewBitmap(R.id.badge, badge(c, route(r), 0, 26, chip, chipText));
         row.setContentDescription(R.id.badge, "Route " + route(r)); // the badge is a picture: TalkBack read nothing
-        String head = head(r), label = WidgetRows.label(r.optBoolean("walking")), time = WidgetRows.time(t.at, clock);
+        String head = head(r), label = WidgetRows.label(r.optBoolean("walking")), time = WidgetRows.time(t, clock);
         int faded = fg & 0xB3FFFFFF, timeColor = r.optBoolean("live") ? fg : faded; // faded = scheduled, not live
         row.setTextColor(R.id.head, fg);
         row.setTextColor(R.id.times, timeColor);
+        double pill = pill(route(r)), inner = w - (glass ? 24 : 40) - 8; // what the badge and the texts share
         if (w < 200) {
-            row.setTextViewText(R.id.head, small(label + " " + time, head, fg));
-            row.setTextViewTextSize(R.id.head, TypedValue.COMPLEX_UNIT_SP, 13);
+            double[] share = WidgetRows.shares(inner, pill, PILL_LEAST, width(c, label + " ", 13, false) + timeWidth(c, time, 13, false));
+            boolean over = share[1] < .75; // too small to read: the time goes under its words, where the bus goes is left out
+            if (over) share = WidgetRows.shares(inner, pill, PILL_LEAST, Math.max(width(c, label, 13, false), timeWidth(c, time, 13, false)));
+            row.setImageViewBitmap(R.id.badge, pill(c, route(r), pill * share[0], chip, chipText));
+            row.setTextViewText(R.id.head, over ? timeText(label, time, "", 1, true)
+                : android.text.TextUtils.concat(timeText(label, time, "", 1, false), small(head, fg)));
+            row.setTextViewTextSize(R.id.head, TypedValue.COMPLEX_UNIT_SP, (float) (13 * share[1]));
             row.setTextColor(R.id.head, timeColor);
             row.setViewVisibility(R.id.times, View.GONE);
             return row;
         }
-        double times = stop ? Math.max(width(c, label, 11, true), width(c, time, 16, true)) : width(c, label + " " + time, 16, true);
-        double room = w - 28 - 12 - 36 - 16 - times;
+        double times = stop ? Math.max(width(c, label, 11.2, true), timeWidth(c, time, 16, true)) : width(c, label + " ", 16, true) + timeWidth(c, time, 16, true);
+        double[] share = WidgetRows.shares(inner - 8, pill, PILL_LEAST, times);
+        double room = inner - 8 - pill * share[0] - times * share[1];
+        row.setImageViewBitmap(R.id.badge, pill(c, route(r), pill * share[0], chip, chipText));
+        if (share[1] < 1) row.setTextViewTextSize(R.id.times, TypedValue.COMPLEX_UNIT_SP, (float) (16 * share[1]));
         if (stop) {
             String name = r.optString("stop");
-            row.setTextViewText(R.id.head, small(head, WidgetRows.fit(room, x -> width(c, x, 12, false), WidgetRows.join(name, then), name), faded));
+            row.setTextViewText(R.id.head, android.text.TextUtils.concat(head, small(WidgetRows.fit(room, x -> width(c, x, 12, false), WidgetRows.join(name, then), name), faded)));
         } else row.setTextViewText(R.id.head, WidgetRows.fit(room, x -> width(c, x, 15, false), WidgetRows.join(head, then), head));
         row.setTextViewText(R.id.times, timeText(label, time, "", stop ? .7f : 1, stop));
         return row;
     }
 
-    /** A line of text and a smaller one under it. */
-    private static CharSequence small(String top, String under, int underColor) {
-        android.text.SpannableString s = new android.text.SpannableString(top + "\n" + under);
-        s.setSpan(new android.text.style.RelativeSizeSpan(.8f), top.length() + 1, s.length(), 0);
-        s.setSpan(new android.text.style.ForegroundColorSpan(underColor), top.length() + 1, s.length(), 0);
+    /** The smaller line under a row's first one. */
+    private static CharSequence small(String under, int color) {
+        android.text.SpannableString s = new android.text.SpannableString("\n" + under);
+        s.setSpan(new android.text.style.RelativeSizeSpan(.8f), 1, s.length(), 0);
+        s.setSpan(new android.text.style.ForegroundColorSpan(color), 1, s.length(), 0);
         return s;
     }
 
-    /** "Leave at 13:35", the words smaller than the time and over or beside it, then the tail in the words' size. */
+    /** "Leave at 13:35", the words smaller than the time and over or beside it, then the tail in the words' size. AM or PM is small. */
     private static CharSequence timeText(String label, String time, String tail, float labelSize, boolean over) {
         String end = tail.isEmpty() ? "" : " \u00b7 " + tail;
         android.text.SpannableString s = new android.text.SpannableString(label + (over ? "\n" : " ") + time + end);
-        int at = label.length() + 1 + time.length();
-        s.setSpan(new android.text.style.RelativeSizeSpan(labelSize), 0, label.length() + 1, 0);
+        int start = label.length() + 1, at = start + time.length(), from = start + digits(time)[0], to = start + digits(time)[1];
+        if (from > start) s.setSpan(new android.text.style.RelativeSizeSpan(MARK), start, from, 0);
+        if (to < at) s.setSpan(new android.text.style.RelativeSizeSpan(MARK), to, at, 0);
+        s.setSpan(new android.text.style.RelativeSizeSpan(labelSize), 0, start, 0);
         s.setSpan(new android.text.style.RelativeSizeSpan(labelSize), at, s.length(), 0);
         return s;
     }
 
     /** How wide a text is, in dp, with 6% to spare for a phone's own font. */
-    private static double width(Context c, String text, int sp, boolean bold) {
+    private static double width(Context c, String text, double sp, boolean bold) {
+        return ems(text, bold) * sp * c.getResources().getConfiguration().fontScale * 1.06;
+    }
+
+    /** The width of a time as timeText draws it. */
+    private static double timeWidth(Context c, String time, double sp, boolean bold) {
+        int[] d = digits(time);
+        return width(c, time.substring(d[0], d[1]), sp, bold) + width(c, time.substring(0, d[0]), sp * MARK, bold) + width(c, time.substring(d[1]), sp * MARK, bold);
+    }
+
+    private static final float MARK = .6f; // the size of AM or PM beside its time
+
+    /** Where "6:15" starts and ends in "6:15 PM"; some languages write the PM first. */
+    private static int[] digits(String time) {
+        int from = 0, to = time.length();
+        while (from < to && !Character.isDigit(time.charAt(from))) from++;
+        while (to > from && !Character.isDigit(time.charAt(to - 1))) to--;
+        return new int[]{from, to};
+    }
+
+    private static double ems(String text, boolean bold) {
         Paint p = new Paint();
         p.setTypeface(Typeface.create("sans-serif", bold ? Typeface.BOLD : Typeface.NORMAL));
         p.setTextSize(100);
-        return p.measureText(text) / 100 * sp * c.getResources().getConfiguration().fontScale * 1.06;
+        return p.measureText(text) / 100;
     }
 
     private static String route(JSONObject d) {
@@ -470,35 +509,59 @@ public class BusWidget extends AppWidgetProvider {
         return head.startsWith(route + " ") ? head.substring(route.length() + 1) : head;
     }
 
-    /** A route badge as a picture: shape 0 = row pill, 1 = Material cookie, 2 = Glass rounded square. */
-    private static Bitmap badge(Context c, String text, int shape, int sizeDp, int bg, int fg) {
+    private static final double PILL_LEAST = 27;
+
+    /** A row pill's full width, in dp. */
+    private static double pill(String text) {
+        return Math.max(26 * 1.4, ems(text, true) * 13 + 14);
+    }
+
+    /** A route pill as a picture, 26 dp high; narrower than its full width, the name gets smaller. */
+    private static Bitmap pill(Context c, String text, double wDp, int bg, int fg) {
         float dp = c.getResources().getDisplayMetrics().density;
-        Paint t = new Paint(Paint.ANTI_ALIAS_FLAG);
-        t.setTypeface(Typeface.create("sans-serif", Typeface.BOLD)); // DEFAULT_BOLD drew thin with Samsung's font
-        t.setColor(fg);
-        t.setTextAlign(Paint.Align.CENTER);
-        t.setTextSize(sizeDp * dp * (shape == 0 ? .5f : text.length() > 3 ? .3f : .36f));
-        int H = Math.round(sizeDp * dp), W = shape == 0 ? Math.max(Math.round(H * 1.4f), Math.round(t.measureText(text) + 14 * dp)) : H;
+        int W = Math.round((float) wDp * dp), H = Math.round(26 * dp);
         Bitmap b = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
         Canvas k = new Canvas(b);
         Paint f = new Paint(Paint.ANTI_ALIAS_FLAG);
         f.setColor(bg);
-        if (shape == 1) { // nine soft bumps, like the app's cookie.svg
-            Path path = new Path();
-            float r = H / 2f;
-            for (int i = 0; i <= 180; i++) {
-                double a = i * Math.PI / 90, rr = r * (.9 + .1 * Math.cos(9 * a));
-                if (i == 0) path.moveTo((float) (r + rr), r); else path.lineTo((float) (r + rr * Math.cos(a)), (float) (r + rr * Math.sin(a)));
-            }
-            k.drawPath(path, f);
-        } else k.drawRoundRect(0, 0, W, H, H * .32f, H * .32f, f);
-        k.drawText(text, W / 2f, H / 2f - (t.descent() + t.ascent()) / 2, t);
+        k.drawRoundRect(0, 0, W, H, H * .32f, H * .32f, f);
+        name(k, text, 13 * dp, W - 6 * dp, fg, 0);
         return b;
     }
 
+    /** The big route badge as a picture: a circle with nine soft bumps, like the app's cookie.svg. */
+    private static Bitmap cookie(Context c, String text, double sizeDp, int bg, int fg) {
+        int S = Math.round((float) sizeDp * c.getResources().getDisplayMetrics().density);
+        Bitmap b = Bitmap.createBitmap(S, S, Bitmap.Config.ARGB_8888);
+        Canvas k = new Canvas(b);
+        Paint f = new Paint(Paint.ANTI_ALIAS_FLAG);
+        f.setColor(bg);
+        Path path = new Path();
+        float r = S / 2f;
+        for (int i = 0; i <= 180; i++) {
+            double a = i * Math.PI / 90, rr = r * (.9 + .1 * Math.cos(9 * a));
+            if (i == 0) path.moveTo((float) (r + rr), r); else path.lineTo((float) (r + rr * Math.cos(a)), (float) (r + rr * Math.sin(a)));
+        }
+        k.drawPath(path, f);
+        name(k, text, S * (text.length() > 3 ? .3f : .36f), S * .8f, fg, 0);
+        return b;
+    }
+
+    /** The route's name in the middle of a badge, smaller when it is wider than most; shadow: its blur, 0 for none. */
+    private static void name(Canvas k, String text, float size, float most, int color, float shadow) {
+        Paint t = new Paint(Paint.ANTI_ALIAS_FLAG);
+        t.setTypeface(Typeface.create("sans-serif", Typeface.BOLD)); // DEFAULT_BOLD drew thin with Samsung's font
+        t.setColor(color);
+        t.setTextAlign(Paint.Align.CENTER);
+        t.setTextSize(size);
+        t.setTextSize(size * Math.min(1, most / Math.max(1, t.measureText(text))));
+        if (shadow > 0) t.setShadowLayer(shadow, 0, shadow / 4, 0xCC000000);
+        k.drawText(text, k.getWidth() / 2f, k.getHeight() / 2f - (t.descent() + t.ascent()) / 2, t);
+    }
+
     /** The ring widget's badge: the route inside a ring filled to f, like the wave. */
-    private static Bitmap ring(Context c, String text, int sizeDp, float f, int fg) {
-        float dp = c.getResources().getDisplayMetrics().density, S = sizeDp * dp, sw = (sizeDp > 60 ? 6 : 5) * dp;
+    private static Bitmap ring(Context c, String text, double sizeDp, float f, int fg) {
+        float dp = c.getResources().getDisplayMetrics().density, S = (float) sizeDp * dp, sw = (sizeDp > 60 ? 6 : 5) * dp;
         Bitmap b = Bitmap.createBitmap(Math.round(S), Math.round(S), Bitmap.Config.ARGB_8888);
         Canvas k = new Canvas(b);
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -510,13 +573,7 @@ public class BusWidget extends AppWidgetProvider {
         k.drawOval(o, p);
         p.setColor(0xFF9FF5C6); // the app's mint
         k.drawArc(o, -90, 360 * f, false, p);
-        Paint t = new Paint(Paint.ANTI_ALIAS_FLAG);
-        t.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-        t.setColor(fg);
-        t.setTextAlign(Paint.Align.CENTER);
-        t.setTextSize(S * (text.length() > 3 ? .24f : .32f));
-        t.setShadowLayer(4 * dp, 0, dp, 0xCC000000);
-        k.drawText(text, S / 2, S / 2 - (t.descent() + t.ascent()) / 2, t);
+        name(k, text, S * (text.length() > 3 ? .24f : .32f), S * .76f, fg, 4 * dp);
         return b;
     }
 

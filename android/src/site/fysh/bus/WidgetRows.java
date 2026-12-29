@@ -81,14 +81,25 @@ final class WidgetRows {
         return walking ? "Leave at" : "Bus at";
     }
 
-    static String time(long t, DateFormat clock) {
-        return clock.format(new Date(t * 1000));
+    /** How a time is written: near within the hour, far past it (with AM or PM on a 12-hour phone). now: the phone's clock. */
+    static final class Clock {
+        final DateFormat near, far;
+        final long now;
+
+        Clock(DateFormat near, DateFormat far, long now) {
+            this.near = near; this.far = far; this.now = now;
+        }
+    }
+
+    /** Past an hour "6:15" alone passed tomorrow's first bus off as one in 5 minutes (2026-12-28). It never breaks before its AM or PM. */
+    static String time(Trip t, Clock clock) {
+        return (t.leave > clock.now + 3600 ? clock.far : clock.near).format(new Date(t.at * 1000)).replace(' ', '\u00a0');
     }
 
     /** "then 14:08, 14:38", at most this many times, "" when there are none. */
-    static String thenText(List<Trip> trips, int most, DateFormat clock) {
+    static String thenText(List<Trip> trips, int most, Clock clock) {
         StringBuilder s = new StringBuilder();
-        for (Trip t : head(trips, most)) s.append(s.length() == 0 ? "then " : ", ").append(time(t.at, clock));
+        for (Trip t : head(trips, most)) s.append(s.length() == 0 ? "then " : ", ").append(time(t, clock));
         return s.toString();
     }
 
@@ -102,5 +113,28 @@ final class WidgetRows {
     static String fit(double room, ToDoubleFunction<String> width, String... longestFirst) {
         for (String s : longestFirst) if (width.applyAsDouble(s) <= room) return s;
         return longestFirst[longestFirst.length - 1];
+    }
+
+    /** What a badge and the text beside it shrink to, as shares of their full widths, so that both fit the room and no digit is cut:
+     *  the text down to 80%, then the badge down to its least width, then the text again. */
+    static double[] shares(double room, double badge, double least, double text) {
+        double most = Math.max(least, Math.min(badge, room - .8 * text));
+        return new double[]{most / badge, Math.max(0, Math.min(1, (room - most) / text))};
+    }
+
+    /** How many lines this wide a text takes, broken at its spaces; infinite when one word is wider than a line. */
+    static double lines(String text, double room, ToDoubleFunction<String> width) {
+        int lines = 1;
+        String line = "";
+        for (String word : text.split(" ")) {
+            if (width.applyAsDouble(word) > room) return Double.POSITIVE_INFINITY;
+            String longer = line.isEmpty() ? word : line + " " + word;
+            if (width.applyAsDouble(longer) <= room) line = longer;
+            else {
+                lines++;
+                line = word;
+            }
+        }
+        return lines;
     }
 }

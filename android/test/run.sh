@@ -14,3 +14,4 @@ javac --release 11 -classpath "$JAR" -d /tmp/widget-test $(find /tmp/widget-test
 java -cp "$JAR:/tmp/widget-test" site.fysh.bus.WidgetStaleTest
 java -cp "$JAR:/tmp/widget-test" site.fysh.bus.WidgetRowsTest
 java -cp "$JAR:/tmp/widget-test" site.fysh.bus.LeaveTimeTest
+java -cp "$JAR:/tmp/widget-test" site.fysh.bus.WidgetFitTest
