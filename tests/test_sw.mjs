@@ -91,3 +91,8 @@ test("offline and a server error both open the saved copy, and an error is never
   assert.deepEqual([...store.keys()], [PAGE]);
   assert.equal(store.get(PAGE).body, "saved");
 });
+
+test("the donate link is left to the browser, so a slow answer never opens the bus app instead", () => {
+  store.set(PAGE, response("saved"));
+  assert.equal(ask(`${SITE}/donate`), undefined);
+});

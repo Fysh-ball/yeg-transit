@@ -64,7 +64,8 @@ export async function origin(request, url) {
     try {
       const r = await fetch(origin + url.pathname + url.search, {
         method: request.method,
-        headers: { "user-agent": request.headers.get("user-agent") || "" },
+        headers: { "user-agent": request.headers.get("user-agent") || "", "sec-fetch-site": request.headers.get("sec-fetch-site") || "" },
+        redirect: "manual",
         signal: AbortSignal.timeout(ms),
       });
       // 5xx (52x is Cloudflare saying the tunnel or server is unreachable): try the next copy. Not when the server

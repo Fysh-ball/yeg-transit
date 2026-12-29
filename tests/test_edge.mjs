@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 import { onRequest } from "../functions/api/[[path]].js";
 import { onRequest as cityRequest } from "../functions/city/[[path]].js";
+import { onRequest as donateRequest } from "../functions/donate.js";
 
 const BUSES = { yeg: [53.52, -113.68], cgy: [51.01, -114.18], yyj: [48.49, -123.42] };
 let asked;
@@ -83,4 +84,19 @@ test("a city that isn't served stays a 404 and is not kept", async () => {
   assert.equal((await cityPage("/city/atlantis")).status, 404);
   globalThis.fetch = html("now served");
   assert.equal((await cityPage("/city/atlantis")).status, 200);
+});
+
+test("/donate forwards at once with the servers down, and hands the click on with what tells a browser from a program", async () => {
+  const sent = [];
+  globalThis.fetch = async (u, opts) => { sent.push([new URL(u).pathname, opts]); throw new Error("down"); };
+  const behind = [];
+  const r = donateRequest({ request: new Request("https://canadabus.org/donate?x=1", { headers: { "user-agent": "Phone", "sec-fetch-site": "same-origin" } }),
+    waitUntil: (p) => behind.push(p) });
+  assert.equal(r.status, 302);
+  assert.equal(r.headers.get("location"), "https://ko-fi.com/littlelanternlabs");
+  assert.equal(r.headers.get("cache-control"), "no-store");
+  await Promise.all(behind);
+  assert.equal(sent[0][0], "/donate");
+  assert.deepEqual(sent[0][1].headers, { "user-agent": "Phone", "sec-fetch-site": "same-origin" });
+  assert.equal(sent[0][1].redirect, "manual", "the server's own forward must not be followed to Ko-fi");
 });

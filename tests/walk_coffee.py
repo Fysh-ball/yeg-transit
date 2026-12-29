@@ -1,10 +1,11 @@
-"""Phone-size walk on the LIVE site: every coffee link (home footer, Settings, About) go to the studio's Ko-fi page.
+"""Phone-size walk on the LIVE site: every coffee link (home footer, Settings, About) go through /donate to the studio's Ko-fi page.
 Run on the test PC, never the laptop: venv/bin/python tests/walk_coffee.py"""
 import os, sys
 from playwright.sync_api import sync_playwright
 
 SITE = os.environ.get("SITE", "https://canadabus.org")
-WANT = "https://ko-fi.com/littlelanternlabs"
+WANT = "/donate"
+KOFI = "https://ko-fi.com/littlelanternlabs"
 os.makedirs("shots", exist_ok=True)
 fail = []
 
@@ -20,17 +21,21 @@ with sync_playwright() as p:
         print(name, href)
         if href != WANT:
             fail.append(f"{name}: coffee link is {href}")
-        every = page.eval_on_selector_all('a[href*="ko-fi.com"]', "els => els.map(e => e.getAttribute('href'))")
+        every = page.eval_on_selector_all('a[href*="ko-fi.com"], a[href*="donate"]', "els => els.map(e => e.getAttribute('href'))")
         if any(h != WANT for h in every):
             fail.append(f"{name}: a ko-fi link on the page is old: {every}")
     page.goto(SITE, wait_until="networkidle")
     page.click("#prefs-btn")
-    link = page.locator('.links a[href*="ko-fi.com"]')
+    link = page.locator('.links a[href="/donate"]')
     link.scroll_into_view_if_needed(timeout=10000)
     page.screenshot(path="shots/coffee-settings.png")
     print("settings", link.get_attribute("href"))
     if link.get_attribute("href") != WANT:
         fail.append("settings: coffee link is old")
+    r = page.request.get(SITE + "/donate", max_redirects=0)
+    print("forward", r.status, r.headers.get("location"))
+    if r.status != 302 or r.headers.get("location") != KOFI:
+        fail.append("/donate does not open the Ko-fi page")
     b.close()
 
 print("\n".join("FAIL: " + f for f in fail) or "PASS")

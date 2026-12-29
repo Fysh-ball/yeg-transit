@@ -1657,6 +1657,27 @@ def city_page(slug):
     return CITY_PAGES[code][1]
 
 
+DONATE_URL = "https://ko-fi.com/littlelanternlabs"
+NOT_PEOPLE = re.compile("bot|crawl|spider|slurp|headless|preview|monitor", re.I)
+
+
+def is_click(headers):
+    """Browsers send Sec-Fetch-Site; curl, uptime checks and most scrapers do not."""
+    agent = headers.get("User-Agent", "")
+    return bool(headers.get("Sec-Fetch-Site") and agent and not NOT_PEOPLE.search(agent))
+
+
+def count_donate_click():
+    """One more in the UTC day's total, which is all that is kept."""
+    db = sqlite3.connect(os.path.join(DATA, "clicks.db"), timeout=3)
+    try:
+        with db:
+            db.execute("CREATE TABLE IF NOT EXISTS donate_days(day TEXT PRIMARY KEY, clicks INTEGER NOT NULL)")
+            db.execute("INSERT INTO donate_days VALUES(date('now'), 1) ON CONFLICT(day) DO UPDATE SET clicks = clicks + 1")
+    finally:
+        db.close()
+
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=WEB, **kw)
@@ -1729,6 +1750,8 @@ class Handler(SimpleHTTPRequestHandler):
 
     def send_head(self):  # GET and HEAD of everything outside /api/
         path = urlparse(self.path).path
+        if path == "/donate":
+            return self.donate()
         if not path.startswith("/city/"):
             return super().send_head()
         try:
@@ -1744,6 +1767,17 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         return io.BytesIO(body)
+
+    def donate(self):
+        if self.command == "GET" and is_click(self.headers):
+            try:
+                count_donate_click()
+            except (sqlite3.Error, OSError) as e:
+                print("donate click not counted:", repr(e), file=sys.stderr)
+        self.send_response(302)
+        self.send_header("Location", DONATE_URL)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
 
     def gtfsrt(self, q):
         """The trip updates as the city sent them (Calgary's re-dated), for our own trip planner (Bramble). private network only: the public host and the
