@@ -120,7 +120,7 @@ function row(d, now, walk = 0, stopId = "") {
   const early = d.at && !atNow; // here already, waiting to leave: the number is when it pulls out, so say that
   const out = d.time - walk * 60; // when to leave home; buses you can't reach anymore are already off the list
   const leave = walk && !atNow && (out - now < 30 ? `<small class="lbl here go">Go now</small>`
-    : `<small class="lbl here">Go ${out - now >= 3570 ? `at ${clock(out)}` : `in ${Math.round((out - now) / 60)} min`}</small>`);
+    : `<small class="lbl here">${out - now >= 3570 ? `Walk at ${clock(out)}` : `Go in ${Math.round((out - now) / 60)} min`}</small>`);
   const guess = d.live ? "" : `<small>scheduled</small>`; // said with a walk time too: a timetable time must not pass for a live bus
   const tag = leave ? `<i class="under"></i>${leave}${guess}` : early ? `<small class="lbl here">Bus is here</small>` : guess || `<small class="live">live</small>`;
   // Every countdown says what it counts to; "at" when an hour or more out, where mins() shows a clock time.
@@ -1533,4 +1533,4 @@ window.addEventListener("pageshow", (e) => e.persisted && renderAll()); // back 
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { renderAll(); wake(); nearestGroup(); } });
 // The version this page runs, from its own script tag (bumped with every release), so you can tell an update arrived.
 $("#version").textContent = `Version ${(document.querySelector('script[src*="app.js"]')?.src.match(/v=(\d+)/) || [, "?"])[1]}`;
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=146").catch((e) => console.warn("sw:", e.message));
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=147").catch((e) => console.warn("sw:", e.message));

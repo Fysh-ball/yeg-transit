@@ -41,7 +41,7 @@ import java.util.List;
  * Home-screen widget: the next buses at the stops in your nearest group, one line per route and direction,
  * same rules as the web page (picked routes, walk time, how many routes).
  * Every time is a clock time, never a countdown: Android redraws it late, and an old "5 min" or "Go now" would send you to a
- * bus that is gone, where an old "Go at 13:35" is plainly past (2026-12-28). A bus you can no longer catch goes at the next
+ * bus that is gone, where an old "Walk at 13:35" is plainly past (2026-12-28). A bus you can no longer catch goes at the next
  * redraw, once a minute while the screen is on (a non-waking alarm: an asleep phone isn't woken for it).
  */
 public class BusWidget extends AppWidgetProvider {
@@ -470,7 +470,7 @@ public class BusWidget extends AppWidgetProvider {
         return s;
     }
 
-    /** "Go at 13:35", the words smaller than the time and over or beside it, then the tail in the words' size. AM or PM is small. */
+    /** "Walk at 13:35", the words smaller than the time and over or beside it, then the tail in the words' size. AM or PM is small. */
     private static CharSequence timeText(String label, String time, String tail, float labelSize, boolean over) {
         String end = tail.isEmpty() ? "" : " \u00b7 " + tail;
         android.text.SpannableString s = new android.text.SpannableString(label + (over ? "\n" : " ") + time + end);

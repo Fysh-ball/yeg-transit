@@ -73,7 +73,7 @@ with sync_playwright() as p:
             ctx.close()
 
     if "--live" in sys.argv:
-        walk("live", {"id": sys.argv[2], "code": sys.argv[2], "name": f"Stop {sys.argv[2]}", "walk": 5}, None, ["Go (now|in|at)"], [])
+        walk("live", {"id": sys.argv[2], "code": sys.argv[2], "name": f"Stop {sys.argv[2]}", "walk": 5}, None, ["(Go (now|in)|Walk at)"], [])
     else:
         srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(http.server.SimpleHTTPRequestHandler, directory=WEB))
         threading.Thread(target=srv.serve_forever, daemon=True).start()
