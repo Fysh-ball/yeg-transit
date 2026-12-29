@@ -90,14 +90,14 @@ public class LeaveTimeTest {
             "Bus at 9:04 PM from Capilano. That is in 4 min, and your walk is 5 min.");
         LeaveTime off = LeaveTime.plan(bus, LeaveTime.CANCELLED, walk, now);
         check("cancelled title", off.title("9 Southgate"), "Cancelled: the 9 Southgate");
-        check("cancelled text", off.text("Capilano", walk, now, true, 0, clock), "The 9:30 PM bus from Capilano is not coming. Don't leave for it.");
+        check("cancelled text", off.text("Capilano", walk, now, true, 0, clock), "9:30 PM from Capilano.");
         LeaveTime shut = LeaveTime.plan(bus, LeaveTime.CLOSED, walk, now);
         check("closed title", shut.title("9 Southgate"), "Stop closed: the 9 Southgate");
-        check("closed text", shut.text("Capilano", walk, now, true, 0, clock), "The 9:30 PM bus will not stop at Capilano. Don't leave for it.");
+        check("closed text", shut.text("Capilano", walk, now, true, 0, clock), "The 9:30 PM won't stop at Capilano.");
         LeaveTime gone = LeaveTime.plan(bus, LeaveTime.UNLISTED, walk, now);
-        check("gone title", gone.title("9 Southgate"), "Check the app: the 9 Southgate");
+        check("gone title", gone.title("9 Southgate"), "No longer listed: the 9 Southgate");
         check("gone text", gone.text("Capilano", walk, now, true, 0, clock),
-            "The 9:30 PM bus from Capilano is no longer listed. It may be cancelled or already gone.");
+            "9:30 PM from Capilano. Cancelled or already gone.");
 
         // What the page hands over is checked before it is used.
         check("good request", LeaveTime.ok("24180711", "9 Southgate", bus, bus, walk, now), true);
