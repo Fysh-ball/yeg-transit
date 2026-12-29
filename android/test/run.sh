@@ -3,6 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 JAR=$HOME/Android/Sdk/platforms/android-35/android.jar
+if grep -n '"Not live' src/site/fysh/bus/BusWidget.java src/site/fysh/bus/WidgetRows.java; then echo "FAIL the widget says Not live: a scheduled time is faded, without words (owner, 2026-12-28)"; exit 1; fi
 rm -rf /tmp/widget-test  # a compile error must fail, not run the last classes
 mkdir -p /tmp/widget-test
 BT=$HOME/Android/Sdk/build-tools/35.0.0
@@ -11,4 +12,6 @@ BT=$HOME/Android/Sdk/build-tools/35.0.0
   --min-sdk-version 26 --target-sdk-version 34 /tmp/widget-test/res.zip
 javac --release 11 -classpath "$JAR" -d /tmp/widget-test $(find /tmp/widget-test/gen -name "*.java") src/site/fysh/bus/*.java test/*.java 2>&1 | grep -v '^Note:' | head -20 || true
 java -cp "$JAR:/tmp/widget-test" site.fysh.bus.WidgetStaleTest
+java -cp "$JAR:/tmp/widget-test" site.fysh.bus.WidgetRowsTest
 java -cp "$JAR:/tmp/widget-test" site.fysh.bus.LeaveTimeTest
+java -cp "$JAR:/tmp/widget-test" site.fysh.bus.WidgetFitTest
