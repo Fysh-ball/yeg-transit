@@ -69,7 +69,7 @@ public class WidgetRowsTest {
         check("count used up, listed route at 14:59", WidgetRows.lists(0, true, NOON + 10740, NOON), "true");
         check("count used up, listed route at 15:01", WidgetRows.lists(0, true, NOON + 10860, NOON), "false");
 
-        check("walk: words", WidgetRows.label(true), "Leave at");
+        check("walk: words", WidgetRows.label(true), "Go at");
         check("no walk: words", WidgetRows.label(false), "Bus at");
         check("24 hour", WidgetRows.time(trip("914", "A", "t1", 95), H24), "13:35");
         check("12 hour", WidgetRows.time(trip("914", "A", "t1", 35), H12), "12:35");

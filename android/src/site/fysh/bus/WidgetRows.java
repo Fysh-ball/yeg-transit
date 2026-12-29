@@ -71,14 +71,14 @@ final class WidgetRows {
     }
 
     /** Does a stop's bus go on the list? left: how much of the stop's "buses to show" is unused. A listed route's later trips always
-     *  do, to fill a tall widget, but only 3 hours on: the saved timetable runs into tomorrow, and "Leave at 7:10" can't say so. */
+     *  do, to fill a tall widget, but only 3 hours on: the saved timetable runs into tomorrow, and "Go at 7:10" can't say so. */
     static boolean lists(int left, boolean listed, long time, long now) {
         return left > 0 || listed && time < now + 3 * 3600;
     }
 
     /** With a walk the time is when to leave, without one when the bus comes. */
     static String label(boolean walking) {
-        return walking ? "Leave at" : "Bus at";
+        return walking ? "Go at" : "Bus at";
     }
 
     /** How a time is written: near within the hour, far past it (with AM or PM on a 12-hour phone). now: the phone's clock. */
