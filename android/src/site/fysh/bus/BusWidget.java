@@ -150,8 +150,9 @@ public class BusWidget extends AppWidgetProvider {
         // from the top (stretched, the rest used to float in the middle), then your other groups if there's room.
         boolean tall = h >= 100, wide = w >= 200;
         float fs = c.getResources().getConfiguration().fontScale;
-        int room = tall ? h - Math.round(glass ? 32 + 76 * fs : 108 + 16 * fs) : 0; // dp under the hero
-        int noteH = 4 + Math.round(18 * fs), oneLine = 13 + Math.max(26, Math.round(20 * fs)), twoLines = 13 + Math.max(26, Math.round(33 * fs));
+        int room = tall ? WidgetRows.under(h, glass, fs) : 0; // dp under the hero
+        int noteH = 4 + Math.round(18 * fs), oneLine = 13 + Math.max(26, Math.round(20 * fs)), twoLines = 13 + Math.max(26, Math.round((glass ? 34 : 33) * fs));
+        int wrapped = 13 + Math.max(26, (int) Math.ceil(WidgetRows.high(glass ? 15 : 14, 2, fs))), more = 0; // a row whose destination takes two lines
         v.setInt(R.id.root, "setGravity", tall ? android.view.Gravity.TOP : android.view.Gravity.CENTER_VERTICAL);
         v.setViewVisibility(R.id.bar, View.GONE); // until there's a bus
         v.setViewVisibility(R.id.hero, View.GONE);
@@ -251,7 +252,7 @@ public class BusWidget extends AppWidgetProvider {
         List<WidgetRows.Trip> rows = plan.routes(room / rowH);
         room -= rows.size() * rowH;
         // Room left: your other groups (Home, Work...), each under its name, the same way.
-        List<RemoteViews> below = new ArrayList<>();
+        List<java.util.function.Function<Boolean, RemoteViews>> below = new ArrayList<>();
         java.util.Set<String> others = new java.util.LinkedHashSet<>();
         for (JSONObject s : stops) if (!s.optString("group").isEmpty() && !s.optString("group").equals(group)) others.add(s.optString("group"));
         for (String g : others) {
@@ -268,27 +269,30 @@ public class BusWidget extends AppWidgetProvider {
                     android.util.Log.w("yeg", g + " " + s.optString("name") + ": " + e);
                 }
             }
-            int gh = n > 1 || !wide ? twoLines : oneLine;
+            boolean several = n > 1;
+            int gh = several || !wide ? twoLines : oneLine;
             if (gt.isEmpty() || room < noteH + gh) continue;
-            below.add(note(c, g, fg));
+            below.add(wrap -> note(c, g, fg));
             room -= noteH;
             WidgetRows gp = new WidgetRows(gt);
             List<WidgetRows.Trip> list = new ArrayList<>(gp.routes(room / gh - 1));
             list.add(0, gp.hero);
-            for (WidgetRows.Trip t : list) below.add(row(c, gd.get(t.index), t, "", n > 1, w, glass, dark, fg, chip, chipText, times));
+            for (WidgetRows.Trip t : list) below.add(wrap -> row(c, gd.get(t.index), t, "", several, wrap, w, glass, dark, fg, chip, chipText, times));
             room -= list.size() * gh;
+            more += list.size() * Math.max(0, wrapped - gh);
         }
         // Still room: later trips get rows of their own. One route at two stops left 40% of the card empty (2026-12-28).
         List<WidgetRows.Trip> later = plan.later(room / rowH), then = plan.then(later);
         rows.addAll(later);
+        boolean wrap = WidgetRows.wraps(room - later.size() * rowH, more + rows.size() * Math.max(0, wrapped - rowH));
         rows.sort((x, y) -> Long.compare(x.leave, y.leave));
         WidgetRows.Trip last = null; // the hero route's last row says what comes after it, so the times read in order
         for (WidgetRows.Trip t : later) if (t.line.equals(plan.hero.line)) last = t;
 
         hero(c, v, deps.get(plan.hero.index), plan.hero, last == null ? then : new ArrayList<>(), here, group, word, w, h, glass, fg, chip, chipText, times);
         for (WidgetRows.Trip t : rows)
-            v.addView(R.id.rows, row(c, deps.get(t.index), t, t == last ? WidgetRows.thenText(then, 2, times) : "", here > 1, w, glass, dark, fg, chip, chipText, times));
-        for (RemoteViews b : below) v.addView(R.id.rows, b);
+            v.addView(R.id.rows, row(c, deps.get(t.index), t, t == last ? WidgetRows.thenText(then, 2, times) : "", here > 1, wrap, w, glass, dark, fg, chip, chipText, times));
+        for (java.util.function.Function<Boolean, RemoteViews> b : below) v.addView(R.id.rows, b.apply(wrap));
         return v;
     }
 
@@ -346,10 +350,13 @@ public class BusWidget extends AppWidgetProvider {
             String more = WidgetRows.fit(room - 16 - width(c, head, sp, false) - 4, x -> width(c, "\u00b7 " + x, sp, false), WidgetRows.join(why, where), where, "");
             v.setTextViewText(R.id.then, more.isEmpty() ? "" : "\u00b7 " + more);
         } else {
-            int lines = h >= 70 ? 2 : 1;
+            int lines = WidgetRows.linesUnder(high, h >= 70 ? 2 : 1, fs);
+            double less = WidgetRows.lowShare(high, fs);
+            v.setTextViewTextSize(R.id.dest, TypedValue.COMPLEX_UNIT_SP, (float) (16 * less));
+            v.setTextViewTextSize(R.id.then, TypedValue.COMPLEX_UNIT_SP, (float) (12 * less));
             v.setInt(R.id.then, "setMaxLines", lines);
             double left = room - 20 - Math.max(timeWidth(c, time, timeSp, true), width(c, label, labelSp, true));
-            v.setTextViewText(R.id.then, WidgetRows.fit(lines, x -> WidgetRows.lines(x, left, y -> width(c, y, 12, false)), WidgetRows.join(why, where, two),
+            v.setTextViewText(R.id.then, WidgetRows.fit(lines, x -> WidgetRows.lines(x, left, y -> width(c, y, 12 * less, false)), WidgetRows.join(why, where, two),
                 WidgetRows.join(why, where, one), WidgetRows.join(where, one), where));
         }
         // Across stops the lead is the bus to leave for first, not the app's first card: say why it's on top (2026-10-27).
@@ -416,8 +423,8 @@ public class BusWidget extends AppWidgetProvider {
     }
 
     /** One bus under the hero; with its stop's name small underneath when the group has several stops. A narrow widget has the
-     *  time over where it goes. then: the later times that have no row. */
-    private static RemoteViews row(Context c, JSONObject r, WidgetRows.Trip t, String then, boolean stop, int w, boolean glass, boolean dark,
+     *  time over where it goes. then: the later times that have no row. wrap: a long destination may take two lines. */
+    private static RemoteViews row(Context c, JSONObject r, WidgetRows.Trip t, String then, boolean stop, boolean wrap, int w, boolean glass, boolean dark,
                                    int fg, int chip, int chipText, WidgetRows.Clock clock) {
         RemoteViews row = new RemoteViews(c.getPackageName(), glass ? R.layout.widget_row : R.layout.widget_row_m);
         if (!glass) row.setInt(R.id.row, "setBackgroundResource", dark ? R.drawable.widget_row_dark : R.drawable.widget_row_light);
@@ -444,6 +451,9 @@ public class BusWidget extends AppWidgetProvider {
         double room = inner - 8 - pill * share[0] - times * share[1];
         row.setImageViewBitmap(R.id.badge, pill(c, route(r), pill * share[0], chip, chipText));
         if (share[1] < 1) row.setTextViewTextSize(R.id.times, TypedValue.COMPLEX_UNIT_SP, (float) (16 * share[1]));
+        int lines = WidgetRows.headLines(stop, wrap);
+        row.setInt(R.id.head, "setMaxLines", stop ? lines + 1 : lines);
+        if (stop) head = oneLine(c, head, glass ? 15 : 14, room);
         if (stop) {
             String name = r.optString("stop");
             row.setTextViewText(R.id.head, android.text.TextUtils.concat(head, small(WidgetRows.fit(room, x -> width(c, x, 12, false), WidgetRows.join(name, then), name), faded)));
@@ -475,6 +485,14 @@ public class BusWidget extends AppWidgetProvider {
     /** How wide a text is, in dp, with 6% to spare for a phone's own font. */
     private static double width(Context c, String text, double sp, boolean bold) {
         return ems(text, bold) * sp * c.getResources().getConfiguration().fontScale * 1.06;
+    }
+
+    /** As much of a text as fits this many dp, with "..." where it is cut. */
+    private static String oneLine(Context c, String text, double sp, double room) {
+        if (width(c, text, sp, false) <= room) return text;
+        int n = text.length();
+        while (n > 0 && width(c, text.substring(0, n) + "\u2026", sp, false) > room) n--;
+        return text.substring(0, n).trim() + "\u2026";
     }
 
     /** The width of a time as timeText draws it. */

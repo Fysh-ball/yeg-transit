@@ -137,4 +137,36 @@ final class WidgetRows {
         }
         return lines;
     }
+
+    /** How high this many lines of text are, in dp: Roboto's line is 1.172 of its size, and 0.155 more goes over and under the text. */
+    static double high(double sp, int lines, double fontScale) {
+        return sp * (1.172 * lines + .155) * fontScale;
+    }
+
+    /** The dp left under a tall widget's next bus, which grows with the phone's text size. */
+    static int under(int h, boolean glass, double fontScale) {
+        return h - (int) Math.round(glass ? 32 + Math.max(76, 8 + 73 * fontScale) : 52 + 16 * fontScale + Math.max(56, 53 * fontScale));
+    }
+
+    /** May a long destination take a second line? Only when every row can, or the last one's time is cut (2026-12-28). */
+    static boolean wraps(int room, int extra) {
+        return room >= extra;
+    }
+
+    /** The lines a row's destination may take. Its stop and the later times under it need the row's second line (2026-12-28). */
+    static int headLines(boolean stop, boolean wrap) {
+        return wrap && !stop ? 2 : 1;
+    }
+
+    /** How much smaller a low widget draws its destination and the line under it, so both are whole: 2 dp stay free for the phone's rounding. */
+    static double lowShare(double high, double fontScale) {
+        return Math.min(1, (high - 2) / (high(16, 1, fontScale) + high(12, 1, fontScale)));
+    }
+
+    /** How many lines, of at most this many, go under the destination in this height. */
+    static int linesUnder(double high, int most, double fontScale) {
+        int lines = most;
+        while (lines > 1 && high(16, 1, fontScale) + high(12, lines, fontScale) > high - 2) lines--;
+        return lines;
+    }
 }

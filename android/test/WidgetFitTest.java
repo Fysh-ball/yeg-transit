@@ -66,6 +66,28 @@ public class WidgetFitTest {
         check("two lines", WidgetRows.lines("184 Street then 6:45\u00a0PM", 12, String::length), "2.0");
         check("one line", WidgetRows.lines("then 6:45\u00a0PM", 12, String::length), "1.0");
         check("wider than a line never fits", WidgetRows.lines("Streetcar 6:45\u00a0PM", 8, String::length), "Infinity");
+
+        // Heights. Card: 28 padding, 16 bar, 2, the 56 badge, 22 wave. With text at 1.3 the bar is 21 and the time, 45 sp in two lines, 69.
+        check("card 330 high, dp under the next bus", WidgetRows.under(330, false, 1), "206");
+        check("card 216 high, text 1.3, dp under the next bus", WidgetRows.under(216, false, 1.3), "74");
+        // Ring: 24 padding, 8 over the rows, the three lines 35 + 2 + 20 + 6 + 18.
+        check("ring 330 high, dp under the next bus", WidgetRows.under(330, true, 1), "217");
+        check("ring 216 high, text 1.3, dp under the next bus", WidgetRows.under(216, true, 1.3), "81");
+        // Card 220x330 with a note, 1 to 4 rows: 184 dp hold four rows of 46, not four of 48.
+        check("no dp left, 4 rows want 2 more each", WidgetRows.wraps(0, 8), "false");
+        check("22 dp left, 4 rows want 2 more each", WidgetRows.wraps(22, 8), "true");
+        // Destination 16 sp (21 dp), then 12 sp lines of 14 with 2 around them.
+        check("card 80 high, 62 dp: lines under the destination", WidgetRows.linesUnder(62, 2, 1), "2");
+        check("card 80 high, text 1.3: lines under the destination", WidgetRows.linesUnder(62, 2, 1.3), "1");
+        check("card 50 high, 40 dp: lines under the destination", WidgetRows.linesUnder(40, 1, 1), "1");
+        // Text 1.3, 50 high: 21.2 + 15.9 dp of text grow to 48.3 and get 40. Sized to all 40, the phone's rounding cut the time's lower edge.
+        check("card 50 high, text 1.3: dp the two lines take", Math.round(48.3 * WidgetRows.lowShare(40, 1.3)) + "", "38");
+        check("card 50 high, text 1: the two lines stay full size", WidgetRows.lowShare(40, 1), "1.0");
+        check("two lines that would fill it to the edge: one", WidgetRows.linesUnder(62, 2, 1.2), "1");
+        // 445x330, two stops, long names: the destination took both lines and "184 Street & 84 Avenue - then 19:59" was gone.
+        check("room to spare, stop under it: lines for the destination", WidgetRows.headLines(true, true), "1");
+        check("room to spare, no stop under it: lines for the destination", WidgetRows.headLines(false, true), "2");
+        check("no room to spare: lines for the destination", WidgetRows.headLines(false, false), "1");
         System.exit(bad == 0 ? 0 : 1);
     }
 }
