@@ -40,6 +40,12 @@ public class WidgetFitTest {
     }
 
     public static void main(String[] a) throws Exception {
+        java.util.function.BiFunction<Integer, Integer, String> size = (w, h) -> w + "x" + h;
+        java.util.function.BinaryOperator<String> pair = (land, port) -> land + " / " + port;
+        check("4x2 landscape / portrait", BusWidget.orientations(421, 266, 754, 162, size, pair), "754x162 / 421x266");
+        check("no sizes", BusWidget.orientations(0, 0, 0, 0, size, pair), "250x110");
+        check("one size", BusWidget.orientations(421, 266, 421, 266, size, pair), "421x266");
+        check("portrait only", BusWidget.orientations(421, 266, 0, 0, size, pair), "421x266");
         var provider = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder()
             .parse(new java.io.File("res/xml/widget_info.xml")).getDocumentElement();
         check("5 columns including landscape profiles", provider.hasAttribute("android:maxResizeWidth"), "false");
