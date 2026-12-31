@@ -39,7 +39,25 @@ public class WidgetFitTest {
         check(what + ", text share", String.format(Locale.US, "%.2f", s[1]), share);
     }
 
-    public static void main(String[] a) {
+    public static void main(String[] a) throws Exception {
+        var provider = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder()
+            .parse(new java.io.File("res/xml/widget_info.xml")).getDocumentElement();
+        check("5 columns including landscape profiles", provider.hasAttribute("android:maxResizeWidth"), "false");
+        check("all launcher rows", provider.hasAttribute("android:maxResizeHeight"), "false");
+        check("resize in both directions", provider.getAttribute("android:resizeMode"), "horizontal|vertical");
+        check("2 columns", provider.getAttribute("android:minResizeWidth"), "110dp");
+        check("1 row", provider.getAttribute("android:minResizeHeight"), "50dp");
+        check("initial columns", provider.getAttribute("android:targetCellWidth"), "4");
+        check("initial rows", provider.getAttribute("android:targetCellHeight"), "2");
+        // Whether the destination fits beside the time, then its fallback space and the header budget. Widths in dp.
+        check("2x1 narrow header", WidgetRows.detail(false, 105, 90, 105, 85, 70), "DESTINATION");
+        check("2x1 large text", WidgetRows.detail(false, 70, 180, 70, 170, 140), "TIME");
+        check("3x1 destination moves above the badge", WidgetRows.detail(false, 180, 90, 180, 85, 70), "DESTINATION");
+        check("4x2 street fits without weather", WidgetRows.detail(true, 140, 90, 150, 85, 70), "STREET");
+        check("5x1 weather exactly fits", WidgetRows.detail(true, 230, 90, 155, 85, 70), "WEATHER");
+        check("5x2 large text", WidgetRows.detail(true, 195, 180, 270, 170, 140), "STREET");
+        check("5x4 and full grid", WidgetRows.detail(true, 230, 90, 340, 85, 70), "WEATHER");
+
         // 6:10 PM, no connection: tomorrow's first bus is 12 h 5 min away.
         check("12 hour, tomorrow's 6:15 bus seen at 6:10 PM", time(725, H12), "6:15 AM");
         check("12 hour, a bus in 5 minutes", time(5, H12), "6:15");

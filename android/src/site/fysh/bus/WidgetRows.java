@@ -122,6 +122,14 @@ final class WidgetRows {
         return new double[]{most / badge, Math.max(0, Math.min(1, (room - most) / text))};
     }
 
+    enum Detail { TIME, DESTINATION, STREET, WEATHER }
+
+    static Detail detail(boolean fitsMiddle, double fallbackRoom, double destination, double header, double street, double weather) {
+        if (!fitsMiddle) return destination <= fallbackRoom ? Detail.DESTINATION : Detail.TIME;
+        if (street > header) return Detail.DESTINATION;
+        return street + weather <= header ? Detail.WEATHER : Detail.STREET;
+    }
+
     /** How many lines this wide a text takes, broken at its spaces; infinite when one word is wider than a line. */
     static double lines(String text, double room, ToDoubleFunction<String> width) {
         int lines = 1;

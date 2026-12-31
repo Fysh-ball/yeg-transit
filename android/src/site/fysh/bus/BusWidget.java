@@ -168,7 +168,7 @@ public class BusWidget extends AppWidgetProvider {
             android.util.Log.w("yeg", "saved stops unreadable: " + e);
         }
         if (stops.isEmpty()) {
-            v.addView(R.id.rows, alone(v, note(c, "Open the app and save a stop to see it here.", fg), w, h));
+            v.addView(R.id.rows, alone(c, v, "Open the app and save a stop to see it here.", fg, w, h));
             return v;
         }
 
@@ -242,8 +242,8 @@ public class BusWidget extends AppWidgetProvider {
             room -= noteH;
         }
         if (trips.isEmpty()) { // the same words as the page, plus the walk: a bus you can't reach isn't shown
-            if (!failed && !(offline && !blocked.isEmpty())) v.addView(R.id.rows, alone(v, note(c,
-                emptyNote(allEnded ? ended.get(0).optString("ended") : "", here, walking, picked, offline, savedTo(p, stops, group), System.currentTimeMillis() / 1000, DateFormat.getTimeFormat(c)), fg), w, h));
+            if (!failed && !(offline && !blocked.isEmpty())) v.addView(R.id.rows, alone(c, v,
+                emptyNote(allEnded ? ended.get(0).optString("ended") : "", here, walking, picked, offline, savedTo(p, stops, group), System.currentTimeMillis() / 1000, DateFormat.getTimeFormat(c)), fg, w, h));
             return v;
         }
         long now = System.currentTimeMillis() / 1000;
@@ -343,29 +343,53 @@ public class BusWidget extends AppWidgetProvider {
 
         String head = head(d);
         v.setTextViewText(R.id.dest, head);
+        double middle = glass ? room - (wide ? 16 : 8)
+            : room - 20 - Math.max(timeWidth(c, time, timeSp, true), width(c, label, labelSp, true));
+        double destinationSp;
         if (glass) {
             int sp = !wide || low ? 12 : 15;
+            destinationSp = sp;
             v.setTextViewTextSize(R.id.dest, TypedValue.COMPLEX_UNIT_SP, sp);
             v.setTextViewTextSize(R.id.then, TypedValue.COMPLEX_UNIT_SP, sp);
-            String more = WidgetRows.fit(room - 16 - width(c, head, sp, false) - 4, x -> width(c, "\u00b7 " + x, sp, false), WidgetRows.join(why, where), where, "");
+            String more = WidgetRows.fit(middle - width(c, head, sp, false) - 4, x -> width(c, "\u00b7 " + x, sp, false), WidgetRows.join(why, where), where, "");
             v.setTextViewText(R.id.then, more.isEmpty() ? "" : "\u00b7 " + more);
         } else {
             int lines = WidgetRows.linesUnder(high, h >= 70 ? 2 : 1, fs);
             double less = WidgetRows.lowShare(high, fs);
-            v.setTextViewTextSize(R.id.dest, TypedValue.COMPLEX_UNIT_SP, (float) (16 * less));
+            destinationSp = 16 * less;
+            v.setTextViewTextSize(R.id.dest, TypedValue.COMPLEX_UNIT_SP, (float) destinationSp);
             v.setTextViewTextSize(R.id.then, TypedValue.COMPLEX_UNIT_SP, (float) (12 * less));
             v.setInt(R.id.then, "setMaxLines", lines);
-            double left = room - 20 - Math.max(timeWidth(c, time, timeSp, true), width(c, label, labelSp, true));
-            v.setTextViewText(R.id.then, WidgetRows.fit(lines, x -> WidgetRows.lines(x, left, y -> width(c, y, 12 * less, false)), WidgetRows.join(why, where, two),
-                WidgetRows.join(why, where, one), WidgetRows.join(where, one), where));
+            v.setTextViewText(R.id.then, WidgetRows.fit(lines, x -> WidgetRows.lines(x, middle, y -> width(c, y, 12 * less, false)), WidgetRows.join(why, where, two),
+                WidgetRows.join(why, where, one), WidgetRows.join(where, one), where, ""));
         }
         // Across stops the lead is the bus to leave for first, not the app's first card: say why it's on top (2026-10-27).
         String from = group.isEmpty() ? here + " stops" : group;
-        double top = glass ? room - 16 - width(c, word, 13, false) - 8 : w - 2 * padX - width(c, word, 12, false) - width(c, time, 12, true) - 8;
-        v.setTextViewText(R.id.stop, !wide ? head : here == 1 ? stop
-            : WidgetRows.fit(top, x -> width(c, x, glass ? 13 : 12, !glass), "Catch next \u00b7 " + from, from));
+        int headerSp = glass ? 13 : 12;
+        double header = glass ? room - 16 : w - 2 * padX - width(c, "00:00", 12, true) - 8;
+        String street = here == 1 ? stop : from;
+        double weather = word.isEmpty() ? 0 : width(c, word, headerSp, false) + 8;
+        double destination = width(c, head, destinationSp, !glass);
+        // A narrow Card uses its 12 sp header for the destination. Ring keeps it under the time.
+        boolean fitsMiddle = wide && destination <= middle;
+        double fallback = !glass && tall ? header : middle;
+        double fallbackWidth = !glass && tall ? width(c, head, headerSp, true) : destination;
+        WidgetRows.Detail detail = WidgetRows.detail(fitsMiddle, fallback, fallbackWidth,
+            header, width(c, street, headerSp, !glass), weather);
+        boolean showStreet = detail == WidgetRows.Detail.STREET || detail == WidgetRows.Detail.WEATHER;
+        if (detail != WidgetRows.Detail.WEATHER) {
+            v.setViewVisibility(R.id.wx, View.GONE);
+            weather = 0;
+        }
+        if (!showStreet) {
+            v.setViewVisibility(R.id.then, View.GONE);
+            if (!glass && tall) v.setViewVisibility(R.id.mid, View.GONE);
+            if (glass || detail == WidgetRows.Detail.TIME) v.setViewVisibility(R.id.bar, View.GONE);
+            if (detail == WidgetRows.Detail.TIME) v.setViewVisibility(R.id.dest, View.GONE);
+        }
+        v.setTextViewText(R.id.stop, !showStreet ? head : here == 1 ? stop
+            : WidgetRows.fit(header - weather, x -> width(c, x, headerSp, !glass), "Catch next \u00b7 " + from, from));
         v.setViewPadding(R.id.rows, 0, tall && glass ? Math.round(8 * dp) : 0, 0, 0); // a short widget needs its whole height
-        if (!wide) v.setViewVisibility(R.id.wx, View.GONE);
     }
 
     /** The saved timetable's end for this group's stops (the earliest, 0 when one has none): it covers 30 h from when it was saved. */
@@ -453,10 +477,12 @@ public class BusWidget extends AppWidgetProvider {
         if (share[1] < 1) row.setTextViewTextSize(R.id.times, TypedValue.COMPLEX_UNIT_SP, (float) (16 * share[1]));
         int lines = WidgetRows.headLines(stop, wrap);
         row.setInt(R.id.head, "setMaxLines", stop ? lines + 1 : lines);
-        if (stop) head = oneLine(c, head, glass ? 15 : 14, room);
         if (stop) {
             String name = r.optString("stop");
-            row.setTextViewText(R.id.head, android.text.TextUtils.concat(head, small(WidgetRows.fit(room, x -> width(c, x, 12, false), WidgetRows.join(name, then), name), faded)));
+            String street = WidgetRows.fit(room, x -> width(c, x, 12, false), WidgetRows.join(name, then), name, "");
+            if (street.isEmpty() || width(c, head, glass ? 15 : 14, false) > room)
+                row.setTextViewText(R.id.head, head);
+            else row.setTextViewText(R.id.head, android.text.TextUtils.concat(head, small(street, faded)));
         } else row.setTextViewText(R.id.head, WidgetRows.fit(room, x -> width(c, x, 15, false), WidgetRows.join(head, then), head));
         row.setTextViewText(R.id.times, timeText(label, time, "", stop ? .7f : 1, stop));
         return row;
@@ -485,14 +511,6 @@ public class BusWidget extends AppWidgetProvider {
     /** How wide a text is, in dp, with 6% to spare for a phone's own font. */
     private static double width(Context c, String text, double sp, boolean bold) {
         return ems(text, bold) * sp * c.getResources().getConfiguration().fontScale * 1.06;
-    }
-
-    /** As much of a text as fits this many dp, with "..." where it is cut. */
-    private static String oneLine(Context c, String text, double sp, double room) {
-        if (width(c, text, sp, false) <= room) return text;
-        int n = text.length();
-        while (n > 0 && width(c, text.substring(0, n) + "\u2026", sp, false) > room) n--;
-        return text.substring(0, n).trim() + "\u2026";
     }
 
     /** The width of a time as timeText draws it. */
@@ -761,17 +779,22 @@ public class BusWidget extends AppWidgetProvider {
         return nc != null && nc.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED);
     }
 
-    /**
-     * The only thing on the widget: in the middle both ways, and sized to the widget (owner, 2026-11-09:
-     * "This should be centered and bigger"). Up to two lines; a bold glyph is about 0.55 em wide.
-     */
-    private static RemoteViews alone(RemoteViews v, RemoteViews note, int w, int h) {
+    /** Wrap a lone message before reducing its size, even at the largest system font. */
+    private static RemoteViews alone(Context c, RemoteViews v, String message, int fg, int w, int h) {
+        RemoteViews note = note(c, message, fg);
         v.setInt(R.id.root, "setGravity", android.view.Gravity.CENTER);
-        // 50: the longest message, so they all get one size that fits on two lines
-        float sp = Math.max(13, Math.min(28, Math.min((w - 32) * 2 / (0.55f * 50), h / 5f)));
+        double scale = c.getResources().getConfiguration().fontScale;
+        float sp = 13;
+        int lines;
+        while (true) {
+            float size = sp;
+            lines = (int) WidgetRows.lines(message, w - 32, x -> width(c, x, size, true));
+            if (WidgetRows.high(sp, lines, scale) <= h - 34 || sp <= 8) break;
+            sp -= .5f;
+        }
         note.setInt(R.id.text, "setGravity", android.view.Gravity.CENTER);
         note.setBoolean(R.id.text, "setSingleLine", false);
-        note.setInt(R.id.text, "setMaxLines", 2);
+        note.setInt(R.id.text, "setMaxLines", lines);
         note.setTextViewTextSize(R.id.text, TypedValue.COMPLEX_UNIT_SP, sp);
         return note;
     }
